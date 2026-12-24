@@ -1,0 +1,154 @@
+/*
+ * Design tokens — the only place a raw color, font stack, size or shadow is written.
+ * components.css, styles.css and snap-feedback.css use these variables only
+ * (enforced by tests/design-system.test.js). Drawing colors saved in documents
+ * live in src/models/palette.js; --ink-* mirrors those values for chrome that
+ * previews a drawing color.
+ * See docs/design-system.md for the references and rules behind these values.
+ */
+:root {
+  color-scheme: light;
+
+  /* Neutral scale: white paper, cool gray desk, near-black ink. */
+  --gray-0: #ffffff;
+  --gray-50: #f6f7f9;
+  --gray-100: #eef1f5;
+  --gray-150: #e4e8ee;
+  --gray-200: #d8dce3;
+  --gray-300: #b9c0cc;
+  --gray-400: #9aa1ad;
+  --gray-500: #6b7280;
+  --gray-600: #565d69;
+  --gray-800: #2a2e36;
+  --gray-900: #16181d;
+
+  /* Drawing inks (same values as src/models/palette.js INK). */
+  --ink-blue: #1259e0;
+  --ink-blue-strong: #0d49bd;
+  --ink-blue-wash: #e3ecfd;
+  --ink-blue-tint: #c9dafb;
+  --ink-red: #d02f2f;
+  --ink-red-strong: #a82424;
+  --ink-red-wash: #fcecec;
+
+  /* Semantic surfaces. */
+  /* The desk behind the paper; bars, panel and paper are white. */
+  --bg-app: var(--gray-0);
+  --bg-desk: #eceff3;
+  --bg-surface: var(--gray-0);
+  --bg-subtle: var(--gray-50);
+  --bg-hover: var(--gray-100);
+  /* The groove of a row of choices, and the face of a button. */
+  --bg-control: var(--gray-100);
+  --bg-pressed: var(--gray-150);
+  --bg-inverse: var(--gray-900);
+  --bg-inverse-hover: var(--gray-800);
+
+  /* Semantic text. */
+  --text: var(--gray-900);
+  --text-strong: var(--gray-800);
+  --text-secondary: var(--gray-600);
+  --text-tertiary: var(--gray-500);
+  --text-disabled: var(--gray-400);
+  --text-inverse: var(--gray-0);
+
+  /* Lines. */
+  --border: var(--gray-200);
+  --border-strong: var(--gray-300);
+  --border-subtle: var(--gray-150);
+
+  /* One accent: value states of inputs, selection and snapping on the canvas. */
+  --accent: var(--ink-blue);
+  --accent-strong: var(--ink-blue-strong);
+  --accent-wash: var(--ink-blue-wash);
+  --accent-tint: var(--ink-blue-tint);
+  --danger: var(--ink-red);
+  --danger-strong: var(--ink-red-strong);
+  --danger-wash: var(--ink-red-wash);
+
+  /* Canvas. */
+  --canvas-grid: var(--gray-150);
+  --canvas-axis: var(--gray-900);
+  --canvas-label: var(--gray-900);
+  --canvas-muted: var(--gray-500);
+  --canvas-halo: var(--gray-0);
+  --canvas-handle: var(--gray-0);
+  /* A turning handle's cursor: a circular arrow in canvas ink (--gray-900) with a white edge. */
+  --cursor-turn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23ffffff' stroke-width='4'%3E%3Cpath d='M17.6 8.8A6.5 6.5 0 1 0 17.6 15.2'/%3E%3Cpath d='M17.6 4.6V8.8H13.4'/%3E%3C/g%3E%3Cg stroke='%2316181d' stroke-width='1.75'%3E%3Cpath d='M17.6 8.8A6.5 6.5 0 1 0 17.6 15.2'/%3E%3Cpath d='M17.6 4.6V8.8H13.4'/%3E%3C/g%3E%3C/svg%3E") 12 12, crosshair;
+  --snap-color: var(--accent);
+  --selection-color: var(--accent);
+
+  /* Type. Pretendard for UI text, a text serif with a true italic for formulas and canvas labels. */
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-math: 'STIX Two Text', Cambria, 'Times New Roman', 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  --text-2xs: 12px;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  /* Letters on the paper, in page units (graph/page.js). */
+  --text-name: 25px;
+  --text-mark: 23px;
+  --text-note-small: 17px;
+  --text-note: 22px;
+  --text-note-large: 30px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.25;
+  --leading: 1.5;
+
+  /* Space: a 4px scale. */
+  --space-0: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Sizes. */
+  --control-sm: 32px;
+  --control: 38px;
+  --control-panel: 34px;
+  --label-width: 44px;
+  --icon-sm: 16px;
+  --icon: 20px;
+  --icon-lg: 22px;
+  --tool-width: 62px;
+  --tool-height: 52px;
+  --swatch-size: 22px;
+  --bar-height: 60px;
+  --panel-width: 272px;
+
+  /* Shape. */
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+  --stroke-hairline: 1px;
+
+  /* Elevation: hairline first, shadow only for things that float. */
+  --shadow-raised: 0 1px 2px rgb(22 24 29 / 0.08), 0 0 0 1px rgb(22 24 29 / 0.06);
+  --shadow-float: 0 4px 16px rgb(22 24 29 / 0.12);
+  --shadow-paper: 0 0 0 1px var(--border), 0 2px 8px rgb(22 24 29 / 0.08);
+  --shadow-dialog: 0 16px 48px rgb(22 24 29 / 0.18), 0 0 0 1px rgb(22 24 29 / 0.08);
+  --backdrop: rgb(22 24 29 / 0.32);
+  --backdrop-clear: transparent;
+  /* The "pick any color" chip: a muted hue wheel, not a drawing color. */
+  --swatch-wheel: conic-gradient(#d02f2f, #c96a00, #13803c, #17808a, #1259e0, #7445a8, #d02f2f);
+  --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent);
+
+  /* Motion. */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 90ms;
+  --duration: 140ms;
+
+  /* Assets drawn with token colors (data URIs cannot read variables). */
+  --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.5 2.5 2.5L12 5.5'/%3E%3C/svg%3E");
+}

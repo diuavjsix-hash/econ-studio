@@ -1,0 +1,13 @@
+/* Shared snap visuals. Tool-specific selectors must not redefine this feedback.
+   --snap-color and every other value come from src/ui/tokens.css. */
+.snap-feedback { pointer-events:none; }
+.snap-feedback-target path,.snap-feedback-target circle { fill:none; stroke:var(--snap-color); stroke-width:7; stroke-opacity:.18; stroke-linecap:round; }
+.snap-feedback-marker circle { stroke:var(--snap-color); }
+.snap-feedback-ring { fill:none; stroke-width:calc(4px * var(--hand,1)); stroke-opacity:.3; }
+.snap-feedback-core { fill:var(--canvas-handle); stroke-width:calc(2px * var(--hand,1)); }
+.snap-feedback[data-snap-kind=point] .snap-feedback-core { fill:var(--canvas-label); }
+.snap-feedback-label { fill:var(--snap-color); stroke:var(--canvas-halo); stroke-width:calc(4px * var(--hand,1)); paint-order:stroke; font:var(--weight-semibold) calc(var(--text-sm) * var(--hand,1)) var(--font-sans); }
+/* Unmatched: the crosshair's coordinates in a quiet gray, so blue always means a match. */
+.snap-feedback[data-snap-kind=free] .snap-feedback-label { fill:var(--canvas-muted); font-weight:var(--weight-regular); font-size:calc(var(--text-xs) * var(--hand,1)); }
+.sketch-draft.is-snapped .plotted-line { stroke:var(--snap-color); }
+.graph-svg.is-mouse-adjusting,.graph-svg.is-mouse-adjusting * { cursor:crosshair; }

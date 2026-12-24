@@ -1,0 +1,270 @@
+/*
+ * App layout and the drawing canvas. Controls come from ui/components.css;
+ * every value is a token from ui/tokens.css (tests/design-system.test.js).
+ */
+
+/* Tools along the top, paper in the middle, settings on the right ------------- */
+.app-layout { display: grid; grid-template: var(--bar-height) minmax(0, 1fr) / minmax(0, 1fr) var(--panel-width); height: 100dvh; min-height: 440px; }
+.top-bar {
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-4);
+  padding: 0 var(--space-4); border-bottom: var(--stroke-hairline) solid var(--border); background: var(--bg-surface);
+}
+.top-bar-file, .top-bar-output { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.top-bar-output { justify-content: flex-end; gap: var(--space-2); }
+/* The drawing's name reads as a title until it is edited. */
+.document-name { flex: 0 1 180px; min-width: 72px; padding: 0 var(--space-2); border-color: transparent; font-size: var(--text-md); font-weight: var(--weight-medium); text-overflow: ellipsis; }
+.document-name:hover:not(:focus) { border-color: transparent; background: var(--bg-hover); }
+.history-actions { display: flex; flex-shrink: 0; }
+
+.workspace { --desk: var(--space-6); position: relative; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); min-width: 0; background: var(--bg-desk); overflow: hidden; }
+.canvas-area { container-type: size; position: relative; min-width: 0; min-height: 0; }
+/* The paper keeps its proportions (graph/page.js) and fits the window at 100%. Enlarged, it scrolls on the desk. */
+.canvas-scroll { position: absolute; inset: 0; display: flex; padding: var(--desk) var(--desk) var(--space-2); overflow: hidden; }
+.canvas-scroll.is-enlarged { overflow: auto; scrollbar-width: thin; }
+.canvas-card { flex-shrink: 0; width: calc(min(100cqw - 2 * var(--desk), 1.375 * (100cqh - var(--desk) - var(--space-2))) * var(--paper-zoom, 1)); margin: auto; aspect-ratio: 11 / 8; background: var(--bg-surface); box-shadow: var(--shadow-paper); }
+.diagram-grid { position: relative; display: grid; width: 100%; height: 100%; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.diagram-card { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.graph-container { position: relative; flex: 1; min-width: 0; min-height: 0; isolation: isolate; }
+
+.view-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); height: 44px; padding: 0 var(--desk); }
+.zoom-controls { display: flex; flex-shrink: 0; margin-left: auto; }
+.zoom-controls .icon-btn, .zoom-controls .btn { height: var(--control-sm); }
+.zoom-controls .icon-btn { width: var(--control-sm); }
+.zoom-controls .icon-btn:hover, .zoom-controls .btn:enabled:hover { background: var(--bg-pressed); }
+.zoom-reset { width: 56px; padding: 0; color: var(--text-secondary); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
+.zoom-reset:disabled { background: transparent; border-color: transparent; color: var(--text-secondary); }
+#canvas-hint { flex: 1; pointer-events: none; }
+#canvas-hint.is-quiet { visibility: hidden; }
+/* While a tool draws, its sentence stands in the side panel and only the keys stay here. */
+#canvas-hint.is-working .hint-bar-text { display: none; }
+
+.file-menu, .export-menu { position: fixed; top: calc(var(--bar-height) - var(--space-1)); }
+.file-menu { left: var(--space-4); width: 300px; }
+.export-menu { right: var(--space-4); min-width: 184px; }
+.drawing-list { display: flex; flex-direction: column; max-height: min(320px, 50dvh); overflow-y: auto; scrollbar-width: thin; }
+.drawing-row { display: flex; align-items: center; border-radius: var(--radius-sm); }
+.drawing-row:hover { background: var(--bg-hover); }
+.drawing-row .menu-item { flex: 1; min-width: 0; gap: var(--space-3); height: auto; padding-top: var(--space-1); padding-bottom: var(--space-1); }
+/* A drawing at the size of a stamp: strokes keep their width on screen, or they would vanish. */
+.drawing-picture { flex: none; width: 56px; aspect-ratio: 11 / 8; border: var(--stroke-hairline) solid var(--border); border-radius: var(--radius-xs); background: var(--bg-surface); overflow: hidden; }
+.drawing-picture svg { display: block; width: 100%; height: 100%; }
+.drawing-picture :is(line, path) { fill: none; stroke: var(--canvas-muted); stroke-width: 1; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.drawing-picture .picture-stroke { stroke: var(--line-color); stroke-width: 1.4; }
+.drawing-picture .picture-stroke.is-dashed { stroke-dasharray: 2 2; stroke-linecap: butt; }
+.drawing-picture .picture-fill { fill: var(--line-color); stroke: none; }
+.drawing-picture circle { fill: var(--line-color); }
+.picture-easel { position: fixed; top: 0; left: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.drawing-row .menu-item:hover { background: transparent; }
+.drawing-row .menu-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.drawing-row.is-current .menu-label { font-weight: var(--weight-semibold); }
+.drawing-remove { width: var(--control-sm); height: var(--control-sm); opacity: 0; }
+.drawing-row:hover .drawing-remove, .drawing-remove:focus-visible { opacity: 1; }
+
+/* Loose coordinates beside the pointer are for reading a grid. */
+.graph-svg:not(.has-grid) .snap-feedback[data-snap-kind=free] .snap-feedback-label { display: none; }
+
+/* Letters on the page while they are typed, in the letters they will have. */
+/* As small as its letters: graph/canvas.js keeps this very box (NAME_FIELD) off the strokes. */
+.inline-text {
+  --size: var(--text-name);
+  position: absolute; z-index: 3; field-sizing: content; max-width: 420px; height: calc(var(--size) * var(--scale, 1) + 8px); padding: 0 var(--space-1);
+  border: 2px solid var(--accent); border-radius: var(--radius-sm); outline: none; background: var(--bg-surface); color: var(--canvas-label);
+  font: italic var(--weight-regular) calc(var(--size) * var(--scale, 1)) / 1 var(--font-math); font-synthesis: none;
+}
+.inline-text[data-kind=text] { --size: var(--text-note); font-family: var(--font-sans); font-style: normal; }
+.inline-text[data-kind=text][data-size=small] { --size: var(--text-note-small); }
+.inline-text[data-kind=text][data-size=large] { --size: var(--text-note-large); }
+.inline-text::placeholder { color: var(--text-tertiary); font: var(--weight-regular) var(--text-md) var(--font-sans); }
+.inline-text:focus-visible { box-shadow: none; }
+
+/* Settings -------------------------------------------------------------------- */
+.side-panel { --control: var(--control-panel); display: flex; flex-direction: column; gap: var(--space-5); min-height: 0; padding: var(--space-5); border-left: var(--stroke-hairline) solid var(--border); background: var(--bg-surface); overflow-y: auto; scrollbar-width: thin; }
+.tool-guide { margin: calc(-1 * var(--space-2)) 0 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: var(--leading); word-break: keep-all; }
+.tool-guide:empty { display: none; }
+.tool-guide.is-warning { color: var(--danger); }
+.fill-next { display: flex; align-items: center; justify-content: space-between; }
+.fill-next-badge {
+  display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fill-color) 16%, var(--bg-surface)); color: var(--fill-color); font-weight: var(--weight-semibold);
+}
+#bend-row { display: flex; align-items: flex-end; gap: var(--space-2); }
+#bend-row > .range-field { flex: 1; }
+.equation-value { color: var(--text); font: italic var(--weight-regular) var(--text-lg) var(--font-math); }
+
+/* Curve library: a small drawing over its name. */
+.library { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.library-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); height: 72px; padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: var(--bg-control); color: var(--text); font-size: var(--text-xs); white-space: nowrap;
+  transition: background var(--duration-fast) var(--ease);
+}
+.library-item:hover { background: var(--bg-pressed); }
+.library-item .curve-glyph { width: 42px; height: 28px; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.library-item.is-opposite .curve-glyph { transform: rotate(180deg); }
+
+/* Shape list. */
+.object-section { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); border-top: var(--stroke-hairline) solid var(--border-subtle); }
+.object-heading { display: flex; align-items: center; justify-content: space-between; margin-right: calc(-1 * var(--space-2)); }
+.object-section > .btn { margin-top: var(--space-2); }
+
+.object-list { display: flex; flex-direction: column; gap: 1px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.object-list:empty { display: none; }
+.object-row { display: flex; align-items: center; min-width: 0; height: 34px; border-radius: var(--radius-sm); }
+.object-row:hover { background: var(--bg-hover); }
+.object-row.is-selected { background: var(--accent-wash); }
+.object-row.drop-target, .root-drop-zone.drop-target { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent); }
+.tree-fold { display: grid; place-items: center; width: 20px; height: 34px; flex-shrink: 0; padding: 0; border: 0; background: transparent; color: var(--text-tertiary); }
+.tree-fold .icon { width: 12px; height: 12px; transform: rotate(90deg); transition: transform var(--duration) var(--ease); }
+.tree-fold.is-collapsed .icon { transform: none; }
+.tree-fold.empty-fold { visibility: hidden; }
+/* Without sets nothing folds, so the rows start at the edge. */
+.object-list:not(:has(.tree-fold:not(.empty-fold))) .tree-fold { display: none; }
+.object-list:not(:has(.tree-fold:not(.empty-fold))) .object-item { padding-left: var(--space-2); }
+.object-item { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; height: 34px; padding: 0 var(--space-1) 0 0; border: 0; background: transparent; color: var(--text); font-size: var(--text-sm); text-align: left; }
+.object-row.is-selected .object-item { color: var(--text); font-weight: var(--weight-medium); }
+.object-symbol { display: grid; place-items: center; width: 16px; height: 16px; flex-shrink: 0; color: var(--object-color); }
+.object-symbol .glyph { width: 16px; height: 16px; }
+.object-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-grip { display: grid; place-items: center; color: var(--text-disabled); opacity: 0; cursor: grab; transition: opacity var(--duration) var(--ease); }
+.tree-grip .icon { width: var(--icon-sm); height: var(--icon-sm); }
+.object-row:hover .tree-grip { opacity: 1; }
+.object-children { margin-left: 10px; padding-left: 6px; border-left: var(--stroke-hairline) solid var(--border-subtle); }
+.is-tree-dragging { opacity: .4; }
+.root-drop-zone { margin-top: var(--space-1); padding: var(--space-2); border: var(--stroke-hairline) dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-tertiary); font-size: var(--text-xs); text-align: center; }
+
+/* Dialog content. */
+/* It hangs from its button and leaves the sheet in view, because every setting shows there at once. */
+.graph-settings-dialog { width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - var(--bar-height) - var(--space-5)); margin: calc(var(--bar-height) + var(--space-1)) var(--space-4) auto auto; scrollbar-width: thin; }
+.graph-settings-dialog::backdrop { background: var(--backdrop-clear); }
+.quadrant-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: var(--radius-md); background: var(--bg-control); }
+.quadrant-choices .choice { gap: var(--space-1); padding: var(--space-2) 0; border-color: transparent; background: transparent; font-size: var(--text-xs); }
+.quadrant-choices .choice:hover { background: var(--bg-pressed); }
+.quadrant-choices .choice[aria-pressed=true] { border-color: var(--border-strong); background: var(--bg-surface); }
+.quadrant-choices svg { width: 36px; height: 36px; }
+.quadrant-choices path { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.quadrant-fill { fill: var(--bg-pressed); }
+.code-output {
+  display: block; width: 100%; height: min(50dvh, 420px); padding: var(--space-3); resize: vertical;
+  border: var(--stroke-hairline) solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle);
+  color: var(--text-secondary); font: var(--text-sm) / 1.65 var(--font-mono); tab-size: 2;
+}
+.code-output:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.json-dialog .dialog-footer { margin-top: var(--space-4); }
+.axis-gap-settings { padding-left: var(--space-1); }
+
+/* Canvas ---------------------------------------------------------------------- */
+.graph-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; user-select: none; }
+.graph-svg:focus { outline: none; }
+.graph-svg:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-tint); }
+.graph-svg[data-pointer-focus]:focus-visible { box-shadow: none; }
+.graph-grid path { stroke: var(--canvas-grid); stroke-width: 1; }
+.graph-axes { stroke: var(--canvas-axis); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+/* Canvas names are set like a textbook figure: serif, true italic for Latin, upright Hangul (no synthetic slant). */
+.axis-name, .shape-name { fill: var(--canvas-label); font: italic var(--weight-regular) var(--text-name) var(--font-math); font-synthesis: none; }
+/* Names take the color of their shape and drag it along. */
+.shape-name { fill: var(--line-color, var(--canvas-label)); }
+.shape-name[data-action] { pointer-events: bounding-box; cursor: move; }
+/* Helper lines: half the ink of their point, so the strokes come first. */
+.point-guides line { stroke: var(--point-color); stroke-opacity: .5; stroke-width: 1.75; stroke-dasharray: 1 6; stroke-linecap: round; pointer-events: none; }
+.guide-name { fill: var(--point-color); font: italic var(--weight-regular) var(--text-mark) var(--font-math); font-synthesis: none; pointer-events: bounding-box; cursor: text; }
+.graph-svg:is(.is-drawing, .is-filling, .is-writing) .guide-name { pointer-events: none; }
+.sheet-text { fill: var(--line-color); font: var(--weight-regular) var(--text-note) var(--font-sans); pointer-events: none; }
+.sheet-text.is-small { font-size: var(--text-note-small); }
+.sheet-text.is-large { font-size: var(--text-note-large); }
+.text-selection { fill: none; stroke: var(--accent); stroke-width: 1.5; pointer-events: none; opacity: 0; }
+.text-selection.is-selected { opacity: 1; }
+.text-hit { fill: transparent; cursor: move; }
+.text-hit:hover { stroke: var(--border-strong); stroke-width: 1; }
+.text-hit:focus-visible { box-shadow: none; stroke: var(--accent); stroke-width: 1.5; }
+.graph-svg.is-writing, .graph-svg.is-writing * { cursor: text; }
+/* A press on an axis name edits it there; the box around the letters answers too. */
+.axis-name[data-axis-name] { pointer-events: bounding-box; cursor: text; }
+.axis-name[data-axis-name]:hover { fill: var(--accent); }
+
+.plotted-line { stroke: var(--line-color); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.is-thin > .plotted-line { stroke-width: 1.75; }
+.is-bold > .plotted-line { stroke-width: 4.5; }
+/* What is picked is blue whatever its own color; the stroke itself keeps its color. */
+.selection-halo { stroke: var(--selection-color); stroke-opacity: .16; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: 0; }
+/* One wash, three states: none at rest, half under the pointer (what a click would pick), full once selected. */
+.is-hovered > .selection-halo { opacity: .6; }
+.selection-halo.is-selected { opacity: 1; }
+.is-dashed > .plotted-line { stroke-dasharray: 10 7; stroke-linecap: butt; }
+/* --hand is 1 at the usual size and shrinks as the paper grows, so these keep their size on screen. */
+.line-hit { stroke: transparent; stroke-width: calc(6px + 14px * var(--hand, 1)); pointer-events: stroke; cursor: move; }
+.line-hit:focus-visible { box-shadow: none; stroke: var(--selection-color); stroke-opacity: .16; }
+.graph-sum .line-hit { cursor: pointer; }
+/* Handles by role (graph/handles.js): the shape says what a drag changes, the cursor confirms it.
+   A size handle sets its own two-way cursor along its drag. */
+.handle { fill: var(--canvas-handle); stroke: var(--accent); stroke-width: calc(2px * var(--hand, 1)); }
+.handle:hover, .handle:focus-visible { fill: var(--accent); box-shadow: none; }
+.handle-move { fill: var(--accent); stroke: var(--canvas-handle); cursor: move; }
+.handle-turn { cursor: var(--cursor-turn); }
+.handle-point, .handle-end { cursor: crosshair; }
+/* A handle on a placed point: a ring around it, so the point in the middle stays visible and answers the pointer. */
+.handle.is-around, .handle.is-around:is(:hover, :focus-visible) { fill: none; pointer-events: all; }
+.handle.is-around:is(:hover, :focus-visible) { stroke-width: calc(3px * var(--hand, 1)); }
+.can-pan, .can-pan * { cursor: grab !important; }
+.is-dragging, .is-dragging *, .is-panning, .is-panning * { cursor: grabbing !important; }
+
+.plotted-point { fill: var(--point-color); stroke: var(--canvas-halo); stroke-width: 2; pointer-events: none; }
+.point-selection { fill: var(--selection-color); fill-opacity: .2; stroke: none; pointer-events: none; opacity: 0; }
+.is-hovered > .point-selection { opacity: .6; }
+.point-selection.is-selected { opacity: 1; }
+.point-hit { fill: transparent; cursor: move; }
+.point-hit:focus-visible { box-shadow: none; stroke: var(--accent); stroke-width: 1.5; }
+.point-coordinates { font-family: var(--font-sans); font-style: normal; fill: var(--canvas-muted); font-size: var(--text-sm); pointer-events: none; font-variant-numeric: tabular-nums; }
+
+.plotted-fill { cursor: move; }
+.plotted-fill.is-hovered:not(.is-selected) { stroke: var(--selection-color); stroke-width: 1.5; stroke-opacity: .6; }
+.plotted-fill.is-selected { stroke: var(--selection-color); stroke-width: 2; }
+.plotted-fill:focus-visible { box-shadow: none; stroke: var(--accent); stroke-width: 2; }
+.graph-svg.is-filling, .graph-svg.is-filling * { cursor: crosshair; }
+.fill-label { fill: var(--canvas-label); stroke: var(--canvas-halo); stroke-width: 3; paint-order: stroke; font-family: var(--font-math); font-style: italic; font-weight: var(--weight-regular); font-synthesis: none; pointer-events: none; }
+
+.ruler-segment, .ruler-tick { stroke: var(--ruler-color); stroke-width: 1.5; fill: none; pointer-events: none; }
+.ruler-segment.dashed { stroke-dasharray: 6 4; }
+.ruler-segment.is-selected { stroke-width: 2.25; }
+.ruler-preview { opacity: .7; }
+.ruler-preview .ruler-segment { stroke-dasharray: 5 4; }
+.ruler-label { fill: var(--canvas-label); stroke: var(--canvas-halo); stroke-width: 4px; paint-order: stroke; font: var(--text-sm) var(--font-sans); pointer-events: none; }
+.ruler-endpoint { fill: var(--canvas-handle); stroke: var(--ruler-color); stroke-width: 1.75; cursor: move; }
+
+.sketch-guide { stroke: var(--line-color); stroke-width: 1; stroke-dasharray: 3 4; opacity: .45; pointer-events: none; }
+.sketch-draft { pointer-events: none; opacity: .65; }
+/* What a press would make while an operation waits for a shape: the result itself, faint and dashed. */
+.operation-preview { opacity: .45; }
+.operation-preview .plotted-line { stroke-dasharray: 6 5; }
+.is-picking :is(.line-hit, .point-hit, .text-hit, .plotted-fill) { cursor: default; }
+.is-picking .is-hovered > .line-hit { cursor: pointer; }
+.sketch-step-label { fill: var(--canvas-muted); font: var(--text-sm) var(--font-sans); }
+
+.line-draft { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; opacity: .6; }
+.line-draft.is-dashed { stroke-dasharray: 7 5; stroke-linecap: butt; }
+.line-draft.is-snapped { opacity: .85; }
+.line-draft-start { fill: var(--accent); }
+.selection-marquee { fill: var(--selection-color); fill-opacity: .07; stroke: var(--selection-color); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+
+/* Responsive ------------------------------------------------------------------ */
+@media (max-width: 1100px) {
+  .app-layout { grid-template-columns: minmax(0, 1fr) 252px; }
+  .side-panel { padding: var(--space-4); }
+  .workspace { --desk: var(--space-4); }
+  .top-bar { gap: var(--space-2); padding: 0 var(--space-2); }
+  .tool { min-width: 52px; }
+}
+@media (max-width: 960px) {
+  #format-name { display: none; }
+}
+@media (max-width: 900px) {
+  .app-layout { grid-template-rows: auto minmax(0, 1fr); }
+  .top-bar { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding: var(--space-1) var(--space-2); }
+  .editor-toolbar { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; }
+}
+@media (max-width: 760px) {
+  .app-layout { grid-template: auto minmax(0, 1fr) minmax(0, 40dvh) / minmax(0, 1fr); }
+  .side-panel { border-top: var(--stroke-hairline) solid var(--border); border-left: 0; }
+  .workspace { --desk: var(--space-2); }
+  #canvas-hint, .toolbar-divider { display: none; }
+  .dialog-footer { flex-wrap: wrap; }
+}
