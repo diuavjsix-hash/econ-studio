@@ -8,7 +8,7 @@ import { canAttach } from '../relations.js';
 import { snapCurveToTangency, TANGENT_CAPTURE_PX, TANGENT_RELEASE_PX } from './tangency.js';
 import { isIndifference, indifferenceThroughPoint, indifferenceMoveDistance } from './indifference.js';
 import { SHAPE_SNAP_POLICY } from './snap-policy.js';
-import { snapCurveToCurveTangency } from './curve-curve-tangency.js';
+import { snapCurveToCurveTangency, snapCurveToContact } from './curve-curve-tangency.js';
 
 /** Translate a whole line or curve through a visible, independent, existing point. */
 export function snapShapeToPoint(shape,state,bounds,unit,{previous=null,reference=shape.anchor,altKey=false,axis=null}={}) {
@@ -50,18 +50,23 @@ export function snapShapeToPoint(shape,state,bounds,unit,{previous=null,referenc
   return SHAPE_SNAP_POLICY.choose(candidates,previous);
 }
 
-/** A placed point inside capture comes first (**점 맞춤**) over computed magnets; keep point capture stable. */
+/**
+ * A placed point inside capture comes first (**점 맞춤**) over computed magnets, then a contact already
+ * there, which a stroke met on its own would only slide along; keep either capture stable.
+ */
 export function chooseShapeMagnet(candidates,previous) {
   const available=candidates.filter(Boolean);
   const captured=previous && available.find(candidate=>candidate.kind===previous.kind && candidate.key===previous.key);
-  const point=available.filter(candidate=>candidate.kind==='point' && candidate.distance<=TANGENT_CAPTURE_PX).sort((a,b)=>a.distance-b.distance)[0];
-  if (captured) return captured.kind!=='point' && point?point:captured;
-  return point??available.sort((a,b)=>a.distance-b.distance)[0]??null;
+  const rank=candidate=>candidate.kind==='point'?0:candidate.atContact?1:2;
+  const place=available.filter(candidate=>rank(candidate)<2 && candidate.distance<=TANGENT_CAPTURE_PX).sort((a,b)=>rank(a)-rank(b)||a.distance-b.distance)[0];
+  if (captured) return place && rank(place)<rank(captured)?place:captured;
+  return place??available.sort((a,b)=>a.distance-b.distance)[0]??null;
 }
 
 export function snapMovingCurve(curve,state,bounds,unit,options={}) {
   const point=snapShapeToPoint(curve,state,bounds,unit,{...options,previous:options.previous?.kind==='point'?options.previous:null});
   const tangent=snapCurveToTangency(curve,state,bounds,unit,{...options,previous:options.previous?.kind==='tangent'?options.previous:null});
   const curveTangent=snapCurveToCurveTangency(curve,state,bounds,unit,{...options,previous:options.previous?.key?.startsWith('curve-tangent:')?options.previous:null});
-  return chooseShapeMagnet([point,tangent?{...tangent,kind:'tangent'}:null,curveTangent],options.previous);
+  const contact=options.targets?snapCurveToContact(curve,state,bounds,unit,{...options,previous:options.previous?.atContact?options.previous:null}):null;
+  return chooseShapeMagnet([point,contact,tangent?{...tangent,kind:'tangent'}:null,curveTangent],options.previous);
 }

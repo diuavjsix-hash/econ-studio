@@ -4,7 +4,7 @@ import { isLinePointVisible } from './display.js';
 import { curveFamilyOf } from '../models/curve-families.js';
 import { canAttach } from '../relations.js';
 import { SNAP_RELEASE_PX, SHAPE_SNAP_POLICY } from './snap-policy.js';
-import { contactBranches, strokeContactBranches, contactDirectionRanges, contactsAtDirection, searchContactDirections, isolatedContact, coincidentCurves } from './curve-contacts.js';
+import { contactBranches, contactDirection, strokeContactBranches, contactDirectionRanges, contactsAtDirection, searchContactDirections, isolatedContact, coincidentCurves } from './curve-contacts.js';
 export { contactBranches } from './curve-contacts.js';
 
 const cross = (a, b) => a.x * b.y - a.y * b.x;
@@ -102,6 +102,29 @@ export function snapCurveToCurveTangency(curve, state, bounds, unit, { previous 
     if (target.id === curve.id || !canAttach(state, curve.id, target.id)) continue;
     const stationary = strokeContactBranches(target, state, bounds);
     for (const a of moving) for (const b of stationary) candidates.push(...pairCandidates(curve, target, a, b, mode, bounds, state, unit, reference, expanded));
+  }
+  return SHAPE_SNAP_POLICY.choose(candidates, previous);
+}
+
+/**
+ * Move a curve onto a contact others already make (`targets`: the shared targets without this curve),
+ * so that all of them touch at that one place. A line alone would let it slide along to another.
+ */
+export function snapCurveToContact(curve, state, bounds, unit, { targets = null, previous = null, reference = curve.anchor, altKey = false, axis = null } = {}) {
+  if (!targets || altKey || curve.binding || !['curve', 'sketch'].includes(curve.type) || !validPoint(curve.anchor) || !Number.isFinite(unit) || unit <= 0) return null;
+  const margin = SNAP_RELEASE_PX / unit, expanded = { xMin: bounds.xMin - margin, xMax: bounds.xMax + margin, yMin: bounds.yMin - margin, yMax: bounds.yMax + margin };
+  const moving = contactBranches(curve, expanded).filter(branch => !branch.straight), mode = movement(curve, axis), candidates = [];
+  for (const target of targets.crossings) {
+    const tangent = contactDirection(target, state);
+    if (!tangent || !isLinePointVisible(target.point, bounds, state)) continue;
+    for (const branch of moving) {
+      const own = branch.contact(Math.atan2(tangent.y, tangent.x)), pose = own && fit(curve, own, target, mode);
+      if (!pose || !validPoint(pose.anchor)) continue;
+      const others = [...state.curves, ...(state.sketches ?? [])].filter(other => target.ids.includes(other.id));
+      if (others.some(other => coincidentPose(curve, other, pose.anchor))) continue;
+      candidates.push({ key: `contact:${target.ids.join(',')}:${branch.key}`, kind: 'tangent', label: '접점 맞춤', atContact: true, ids: [curve.id, ...target.ids], point: { ...target.point }, anchor: pose.anchor,
+        distance: (mode.family ? mode.family.moveDistance(curve, pose.anchor) : distance(curve.anchor, pose.anchor)) * unit, pointerDistance: distance(target.point, reference) * unit });
+    }
   }
   return SHAPE_SNAP_POLICY.choose(candidates, previous);
 }

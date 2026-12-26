@@ -1,10 +1,10 @@
 import { DEFAULT_AXIS_GAP } from './graph/display.js';
-import { QUADRANT_MODES, faceToFace, panelSheet, sheetPanels, lowerHeightOf, leftWidthOf } from './graph/viewport.js';
+import { PANEL_SHEETS, QUADRANT_MODES, faceToFace, panelSheet, sheetPanels, lowerHeightOf, leftWidthOf } from './graph/viewport.js';
 import { objectModel } from './models/objects.js';
 import { describeDiagramRelations } from './graph/drawn-relations.js';
 const serializeObjects = objects => (objects ?? []).map(object => objectModel(object).serialize());
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 /** Exported text keeps this many decimals; the document itself keeps full precision. */
 export const EXPORT_DECIMALS = 6;
 
@@ -30,8 +30,8 @@ const FACE_LEGEND = 'A face-to-face sheet (coordinateSystem.type face-to-face) i
 const EDGEWORTH_LEGEND = "An Edgeworth box (coordinateSystem.type edgeworth) stores every coordinate from owner A's origin. Owner B's origin is oppositeOrigin; B reads a point p as (totals.width - p.x, totals.height - p.y).";
 
 // Added only when a panel sheet is exported.
-const PANELS_LEGEND = 'A panel sheet (coordinateSystem.type stacked, stacked-3 or grid-2x2) is several graphs drawn in one coordinate system with one scale. coordinateSystem.panels lists each graph from the top left: its id, origin, axes, axisNames, and own (how that graph reads a point from its own origin). Rows below the top one are lowerHeight tall and step down from y = 0; on grid-2x2 the right column starts at x = leftWidth. A point belongs to the graph whose row and column contain it (y >= 0 is the top row). A segment crossing graphs, such as a dashed guide, is an ordinary segment in this one coordinate system; lines and curves are drawn as drawn and may cross graphs.';
-const PANEL_TYPES = { stacked: 'stacked', stacked3: 'stacked-3', grid: 'grid-2x2' };
+const PANELS_LEGEND = 'A panel sheet (coordinateSystem.type stacked, stacked-3, grid-2x2, side-by-side or side-by-side-3) is several graphs drawn in one coordinate system with one scale. coordinateSystem.panels lists each graph from the top left: its id, origin, axes, axisNames, and own (how that graph reads a point from its own origin). Rows below the top one are lowerHeight tall and step down from y = 0; each column but the last is leftWidth wide, stepping right from x = 0. A point belongs to the graph whose row and column contain it (y >= 0 is the top row). A segment crossing graphs, such as a dashed guide, is an ordinary segment in this one coordinate system; lines and curves are drawn as drawn and may cross graphs.';
+const PANEL_TYPES = { stacked: 'stacked', stacked3: 'stacked-3', grid: 'grid-2x2', side: 'side-by-side', side3: 'side-by-side-3' };
 const offsetFormula = (axis, offset) => offset === 0 ? axis : `${axis}${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
 /** Every graph on a panel sheet: where its origin is, its axes and names, and how it reads a point. */
 const panelGraphs = state => sheetPanels(state).map(panel => ({
@@ -39,9 +39,13 @@ const panelGraphs = state => sheetPanels(state).map(panel => ({
   axisNames: { ...(panel.key === 'upper' ? state.axisNames : state.panelAxisNames?.[panel.key] ?? { x: 'x', y: 'y' }) },
   own: { x: offsetFormula('x', panel.origin.x), y: offsetFormula('y', panel.origin.y) },
 }));
+/** One column shares its x axis and one row its y axis; the sizes are those the sheet has. */
+function sheetSizes(state) {
+  const rows = PANEL_SHEETS[state.quadrantMode], tall = rows.length > 1, wide = rows[0].length > 1;
+  return { ...(tall && wide ? {} : { sharedAxis: tall ? 'x' : 'y' }), ...(wide ? { leftWidth: leftWidthOf(state) } : {}), ...(tall ? { lowerHeight: lowerHeightOf(state) } : {}) };
+}
 const panelSystem = state => ({
-  type: PANEL_TYPES[state.quadrantMode], ...(state.quadrantMode === 'grid' ? { leftWidth: leftWidthOf(state) } : { sharedAxis: 'x' }),
-  lowerHeight: lowerHeightOf(state), panels: panelGraphs(state),
+  type: PANEL_TYPES[state.quadrantMode], ...sheetSizes(state), panels: panelGraphs(state),
   // The two-row sheet keeps the lower-graph summary it has had since v12.
   ...(state.quadrantMode === 'stacked' ? { lower: lowerGraph(state) } : {}),
 });

@@ -134,9 +134,9 @@
 
 /* Dialog content. */
 /* It hangs from its button and leaves the sheet in view, because every setting shows there at once. */
-.graph-settings-dialog { width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - var(--bar-height) - var(--space-5)); margin: calc(var(--bar-height) + var(--space-1)) var(--space-4) auto auto; scrollbar-width: thin; }
+.graph-settings-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - var(--bar-height) - var(--space-5)); margin: calc(var(--bar-height) + var(--space-1)) var(--space-4) auto auto; scrollbar-width: thin; }
 .graph-settings-dialog::backdrop { background: var(--backdrop-clear); }
-.quadrant-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: var(--radius-md); background: var(--bg-control); }
+.quadrant-choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-radius: var(--radius-md); background: var(--bg-control); }
 .quadrant-choices .choice { gap: var(--space-1); padding: var(--space-2) 0; border-color: transparent; background: transparent; font-size: var(--text-xs); }
 .quadrant-choices .choice:hover { background: var(--bg-pressed); }
 .quadrant-choices .choice[aria-pressed=true] { border-color: var(--border-strong); background: var(--bg-surface); }

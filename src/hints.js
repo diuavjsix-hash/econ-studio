@@ -92,7 +92,7 @@ export function canvasHint(state, step = null) {
     case 'point': return hint(state.activeTool === 'point' ? '종이를 클릭하면 점이 찍힙니다. 선이 만나는 곳에는 저절로 붙습니다.' : '점 생성이 꺼져 있습니다', [NO_SNAP, ['Esc', '끝내기']]);
     case 'text': return hint('글자를 넣을 곳을 클릭합니다.', [['Esc', '끝내기']]);
     case 'sketch': return sketchHint(creation);
-    case 'fill': return creation?.message ? hint(creation.message, [['Esc', '끝내기']], 'warn') : hint('선으로 둘러싸인 곳을 클릭하면 칠해집니다.', [['Esc', '끝내기']]);
+    case 'fill': return creation?.message ? hint(creation.message, [['Esc', '끝내기']], 'warn') : hint('선으로 둘러싸인 곳을 클릭합니다. 여러 칸은 끌어서 한 번에 칠합니다.', [['Esc', '끝내기']]);
     case 'duplicate': case 'sum': return operandHint(state, step?.hover);
     default: return selectionHint(state, step?.hover);
   }

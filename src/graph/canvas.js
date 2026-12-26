@@ -20,6 +20,7 @@ import { selectionRectangle, objectsInRectangle } from './selection.js';
 import { snapSegmentPoint } from './segment-magnets.js';
 import { ontoPlot } from './snap-policy.js';
 import { boundsAround, buildFillRegions, fillLabelPosition } from './fill.js';
+import { fillLabelLines } from './fill-style.js';
 import { renderSnapFeedback } from './snap-feedback.js';
 import { CREATION_TOOLS } from './creation-tools.js';
 import { rolesChangedBy, LINK_ROLES } from '../links.js';
@@ -41,7 +42,7 @@ const NAME_FIELD = { frameX: 12, frameY: 8, empty: 30 };
 // A placed point's radius, and how far around it the pointer still finds it: less where a handle rings it.
 const POINT_RADIUS = 5.5, POINT_REACH = 6.5, RINGED_POINT_REACH = 2.5, RING_REACH = 7;
 // The letters of a painted region: their largest size, and the free radius they need to stay off other strokes.
-const FILL_LABEL_SIZE = 23, FILL_LABEL_ROOM = 12;
+const FILL_LABEL_SIZE = 23, FILL_LABEL_ROOM = 12, FILL_LABEL_READABLE = 13;
 
 /** One graph in `container`: laid out on the fixed page and scaled to fit, or at the container's own size without `page`. */
 export function mountGraph(container, store, { page = false } = {}) {
@@ -73,7 +74,7 @@ export function mountGraph(container, store, { page = false } = {}) {
   /** The view with its unit as the hand sees it: on enlarged paper, distances to reach something stay the same on screen. */
   const atHand = () => ({ ...viewport, unit: viewport.unit * viewport.paperZoom });
   const snapCache = new SnapTargetCache();
-  let fillCache = { signature: '', regions: [] };
+  let fillCache = { signature: '', regions: [], sided: null };
   // One plain session per creation tool; CREATION_TOOLS owns their pointer behavior.
   const creationSessions = Object.fromEntries(Object.entries(CREATION_TOOLS).map(([mode, tool]) => [mode, tool.createSession()]));
   const activeCreation = () => { const mode = toolModeOf(currentState); return CREATION_TOOLS[mode] ? { tool: CREATION_TOOLS[mode], session: creationSessions[mode] } : null; };
@@ -87,10 +88,11 @@ export function mountGraph(container, store, { page = false } = {}) {
     // A box and a panel sheet end at their own edges.
     return zoomable(currentState.quadrantMode) ? boundsAround(both) : both;
   }
-  function fillRegions() {
+  /** The enclosed regions; with `sides`, also the areas a stroke leaves open where it stops above the axis. */
+  function fillRegions({ sides = false } = {}) {
     const bounds = fillBounds(), signature = geometryKey({ ...currentState, axisGapEnabled: false }, bounds) + JSON.stringify((currentState.points ?? []).filter(point => point.guides).map(point => point.anchor));
-    if (signature !== fillCache.signature) fillCache = { signature, regions: buildFillRegions(currentState, bounds) };
-    return fillCache.regions;
+    if (signature !== fillCache.signature) fillCache = { signature, regions: buildFillRegions(currentState, bounds), sided: null };
+    return sides ? fillCache.sided ??= buildFillRegions(currentState, bounds, { sides }) : fillCache.regions;
   }
   function fillPath(fill) {
     return fill.rings.map(ring => ring.map((point, i) => {
@@ -102,20 +104,23 @@ export function mountGraph(container, store, { page = false } = {}) {
     if (!fill.label) return;
     const points = fill.rings.flat(), span = axis => [Math.min(...points.map(p => p[axis])), Math.max(...points.map(p => p[axis]))], [left, right] = span('x'), [low, high] = span('y');
     const crossing = fillObstacles().filter(([a, b]) => Math.max(a.x, b.x) > left && Math.min(a.x, b.x) < right && Math.max(a.y, b.y) > low && Math.min(a.y, b.y) < high);
-    const signature = JSON.stringify([fill.rings, viewport.bounds, crossing]);
+    const signature = JSON.stringify([fill.rings, fill.label, viewport.bounds, crossing]);
     let cached = fillLabelCache.get(cacheId);
     if (cached?.signature !== signature) {
       let position = fillLabelPosition(fill, viewport.bounds, crossing);
-      if (crossing.length && !(position?.radius * viewport.unit >= FILL_LABEL_ROOM)) position = fillLabelPosition(fill, viewport.bounds);
+      // Clear of the strokes that cross the region, unless the name would be too small to read there.
+      const letters = at => at ? fillLabelLines(fill.label, at.radius * viewport.unit, FILL_LABEL_SIZE).size : 0;
+      if (crossing.length && (!(position?.radius * viewport.unit >= FILL_LABEL_ROOM) || letters(position) < FILL_LABEL_READABLE)) position = fillLabelPosition(fill, viewport.bounds);
       cached = { signature, position }; fillLabelCache.set(cacheId, cached);
     }
     const anchor = cached.position, radius = (anchor?.radius ?? 0) * viewport.unit;
     if (!anchor || radius < 4) return;
     const point = projectPoint(anchor, viewport);
-    const ems = [...fill.label].reduce((sum, letter) => sum + (letter.codePointAt(0) >= 0x1100 ? 1 : 0.7), 0); // Hangul is as wide as it is tall.
-    const size = Math.min(FILL_LABEL_SIZE, Math.max(8, Math.min(radius * 1.4, radius * 2 / ems)));
-    layer.append(element('text', { x: point.x, y: point.y, 'font-size': size, 'text-anchor': 'middle', 'dominant-baseline': 'central',
-      class: 'fill-label', 'data-fill-label': cacheId, 'aria-hidden': 'true' }, fill.label));
+    const { lines, size, lineHeight } = fillLabelLines(fill.label, radius, FILL_LABEL_SIZE);
+    const text = element('text', { x: point.x, y: point.y, 'font-size': size, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+      class: 'fill-label', 'data-fill-label': cacheId, 'aria-hidden': 'true' }, lines.length === 1 ? fill.label : undefined);
+    if (lines.length > 1) lines.forEach((line, i) => text.append(element('tspan', { x: point.x, y: point.y + (i - (lines.length - 1) / 2) * size * lineHeight, 'dominant-baseline': 'central' }, i < lines.length - 1 ? `${line} ` : line)));
+    layer.append(text);
   }
   function segmentTargets() {
     return snapCache.get(currentState, viewport.bounds, drag?.object.id ?? null);
@@ -578,7 +583,7 @@ export function mountGraph(container, store, { page = false } = {}) {
     get snapTarget() { return snapTarget; }, get segmentSnap() { return segmentSnap; }, store, clipId,
     setSegmentSnap(value) { segmentSnap = value; },
     get handUnit() { return atHand().unit; },
-    worldPoint: event => ontoPlot(worldPoint(event), atHand()), snappedPosition: (...args) => snappedPosition(...args), segmentPosition: (...args) => segmentPosition(...args),
+    worldPoint: event => ontoPlot(worldPoint(event), atHand()), snappedPosition: (...args) => snappedPosition(...args), snapTargets: () => segmentTargets(), segmentPosition: (...args) => segmentPosition(...args),
     inside: point => point.x >= viewport.bounds.xMin && point.x <= viewport.bounds.xMax && point.y >= viewport.bounds.yMin && point.y <= viewport.bounds.yMax,
     capturePointer: id => svg.setPointerCapture(id),
     releasePointer: id => { if (id != null && svg.hasPointerCapture(id)) svg.releasePointerCapture(id); },
@@ -589,7 +594,7 @@ export function mountGraph(container, store, { page = false } = {}) {
     updateSnapFeedback: point => updateSnapFeedback(point),
     // A new shape asks for its name, and a new note for its words, once the button is up: focus given on a press would be lost.
     nameNew: id => { if (id) pendingName = { id }; }, writeText: anchor => { pendingName = { anchor }; },
-    fillRegions: () => fillRegions(), fillPath: fill => fillPath(fill), appendFillLabel: (...args) => appendFillLabel(...args),
+    fillRegions: options => fillRegions(options), fillPath: fill => fillPath(fill), appendFillLabel: (...args) => appendFillLabel(...args),
   };
 
   function snappedMove(anchor,event,axis) {

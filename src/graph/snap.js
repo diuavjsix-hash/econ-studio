@@ -10,6 +10,7 @@ import { independentSnapState, geometryKey } from './snap-context.js';
 import { curveFamilyOf } from '../models/curve-families.js';
 import { directionOf } from './math.js';
 import { lineEndPoints } from './line-extent.js';
+import { contactGap, contactReach, CONTACT_SINE } from './contact-tolerance.js';
 
 export const SNAP_RADIUS = SNAP_CAPTURE_PX;
 export const INTERSECTION_RADIUS = SNAP_CAPTURE_PX;
@@ -100,17 +101,18 @@ function clipQuadraticPiece(shape, bounds) {
   return result;
 }
 
-function nearest(shape, point) {
+const nearest = (shape, point) => at(shape, nearestParameter(shape, point));
+function nearestParameter(shape, point) {
   const w = sub(shape.a, point);
   const parameters = shape.linear
     ? [clamp(-dot(w, shape.v) / (dot(shape.v, shape.v) || 1))]
     : [0, 1, ...roots([dot(w, shape.v), dot(shape.v, shape.v) + 2 * dot(w, shape.q), 3 * dot(shape.v, shape.q), 2 * dot(shape.q, shape.q)])];
   let best = null;
   for (const t of parameters) {
-    const candidate = at(shape, t);
-    if (!best || distance(point, candidate) < distance(point, best)) best = candidate;
+    const apart = distance(point, at(shape, t));
+    if (!best || apart < best.apart) best = { t, apart };
   }
-  return best;
+  return best.t;
 }
 
 function quadraticRoots(coefficients) {
@@ -143,19 +145,40 @@ export function quadraticCoordinatePoints(points,coordinate,value) {
   return quadraticRoots(coefficients).map(t=>at(shape,t));
 }
 
-function quadraticLineCrossings(curve, line) {
+const speedAt = (curve, t) => ({ x: curve.v.x + 2 * t * curve.q.x, y: curve.v.y + 2 * t * curve.q.y });
+/**
+ * Where a quadratic runs along the line close enough to touch it (`touch`: contactGap, contactReach),
+ * on the piece or a hair past its end, where the next piece takes over. Null when it does not.
+ */
+function touchParameter(curve, [c, b, a], length, { gap, reach }) {
+  if (!a) return null;
+  const root = -b / (2 * a), t = clamp(root);
+  if (Math.abs(root - t) > 1e-3 || Math.abs(c + t * (b + t * a)) > gap * length) return null;
+  const { x, y } = speedAt(curve, t);
+  return Math.sqrt(Math.abs((c - b * b / (4 * a)) / a)) * Math.hypot(x, y) <= reach ? t : null;
+}
+function quadraticLineCrossings(curve, line, touch = null) {
   const lengthSquared = dot(line.v,line.v);
   if (!lengthSquared) return [];
   const coefficients=[cross(sub(curve.a,line.a),line.v),cross(curve.v,line.v),cross(curve.q,line.v)];
-  return quadraticRoots(coefficients)
+  const touching=touch && touchParameter(curve,coefficients,Math.sqrt(lengthSquared),touch);
+  return (touching===null ? quadraticRoots(coefficients) : [touching])
     .map(t => {
-      const point=at(curve,t),derivative={x:curve.v.x+2*t*curve.q.x,y:curve.v.y+2*t*curve.q.y};
-      const scale=Math.hypot(derivative.x,derivative.y)*Math.sqrt(lengthSquared);
-      return {point,kind:scale>0 && Math.abs(cross(derivative,line.v))<=TANGENT_SINE*scale?'tangent':'intersection'};
+      const point=at(curve,t),derivative=speedAt(curve,t);
+      const scale=Math.hypot(derivative.x,derivative.y)*Math.sqrt(lengthSquared),sine=scale>0?Math.abs(cross(derivative,line.v))/scale:1;
+      return {point,sine,kind:touching!==null || sine<=TANGENT_SINE?'tangent':'intersection'};
     }).filter(({point}) => inside(dot(sub(point,line.a),line.v)/lengthSquared));
 }
+/** Crossings of an analytic curve with a line, where touching it within the same limits is one contact. */
+function familyLineCrossings(curve, line, bounds, { gap, reach }) {
+  const hits = indifferenceLineIntersections(curve, line, bounds), family = curveFamilyOf(curve);
+  if (family.contactGeometry !== 'smooth' || hits.some(hit => hit.kind === 'tangent')) return hits;
+  const contact = family.contact(curve, line.slope), d = directionOf(line.slope);
+  if (!Number.isFinite(contact?.x) || !Number.isFinite(contact?.y) || !inBounds(contact, bounds) || Math.abs(cross(sub(contact, line.anchor), d)) > gap) return hits;
+  return [{ point: contact, kind: 'tangent' }, ...hits.filter(hit => distance(hit.point, contact) > reach)];
+}
 
-function intersections(a, b) {
+function intersections(a, b, touch = null) {
   if (a.linear && b.linear) {
     const denominator = cross(a.v, b.v);
     if (Math.abs(denominator) <= 1e-13 * Math.hypot(a.v.x, a.v.y) * Math.hypot(b.v.x, b.v.y)) return [];
@@ -166,7 +189,7 @@ function intersections(a, b) {
   }
   if (a.linear) [a, b] = [b, a];
   if (b.linear) {
-    return quadraticLineCrossings(a,b).map(({point})=>point);
+    return quadraticLineCrossings(a,b,touch).map(({point})=>point);
   }
   // Rendered curve pieces have linear x and quadratic y, so curve/curve roots are quadratic.
   const dxA = a.v.x, dxB = b.v.x;
@@ -191,7 +214,7 @@ function interceptTargets(state,bounds) {
   const axes=[];
   if (bounds.yMin<=0 && bounds.yMax>=0) axes.push({axis:'x',shape:straightPiece('axis-x',{x:bounds.xMin,y:0},{x:bounds.xMax,y:0})});
   if (bounds.xMin<=0 && bounds.xMax>=0) axes.push({axis:'y',shape:straightPiece('axis-y',{x:0,y:bounds.yMin},{x:0,y:bounds.yMax})});
-  const targets=[],rawState={...state,axisGapEnabled:false};
+  const targets=[],rawState={...state,axisGapEnabled:false},touch={gap:contactGap(bounds),reach:contactReach(bounds)};
   const add=(point,axis,id=null)=>{
     const normalized={x:axis==='y'||Math.abs(point.x)<1e-10?0:point.x,y:axis==='x'||Math.abs(point.y)<1e-10?0:point.y};
     if (!Number.isFinite(normalized.x) || !Number.isFinite(normalized.y)) return;
@@ -209,7 +232,7 @@ function interceptTargets(state,bounds) {
     if (isIndifference(curve)) {
       for (const {axis} of axes) {
         const line=axis==='x'?{anchor:{x:0,y:0},slope:0}:{anchor:{x:0,y:0},slope:null};
-        for (const {point} of indifferenceLineIntersections(curve,line,bounds)) add(point,axis,curve.id);
+        for (const {point} of familyLineCrossings(curve,line,bounds,touch)) add(point,axis,curve.id);
       }
       continue;
     }
@@ -221,7 +244,7 @@ function interceptTargets(state,bounds) {
   for (const sum of state.sums??[]) if (displayedSumSegments(sum,state,bounds).length) {
     sourcePieces.push(...displayedSumSegments(sum,rawState,bounds).map(points=>straightPiece(sum.id,...points)));
   }
-  for (const source of sourcePieces) for (const {axis,shape} of axes) for (const point of intersections(source,shape)) add(point,axis,source.id);
+  for (const source of sourcePieces) for (const {axis,shape} of axes) for (const point of intersections(source,shape,touch)) add(point,axis,source.id);
   return targets;
 }
 
@@ -275,16 +298,24 @@ export function buildSnapTargets(state, bounds, excludeObjectId = null) {
   const sameAsRegistered = (point, ids, item) => distance(point, item.point) < 1e-7
     || (distance(point, item.point) <= 2 * SUM_TOLERANCE && ids.some(id => approximateIds.has(id) && item.ids?.includes(id)));
   // One touching point of the same two shapes is one target: a split double root (two crossings,
-  // or a tangent beside a crossing) collapses into the tangent.
+  // or a tangent beside a crossing) collapses into the tangent. `sine` is the angle of a crossing.
+  const touch = { gap: contactGap(bounds), reach: contactReach(bounds) }, sines = new Map();
   const mergeRadius = CONTACT_MERGE * Math.max(1, bounds.xMax - bounds.xMin, bounds.yMax - bounds.yMin);
   const samePair = (a, b) => a.length === b.length && a.every(id => b.includes(id));
-  const addCrossing = (point,ids,kind='intersection') => {
-    const twin = crossings.find(item => ['tangent', 'intersection'].includes(item.kind) && item.ids && samePair(item.ids, ids) && distance(point, item.point) <= mergeRadius);
+  const addCrossing = (point,ids,kind='intersection',sine=1) => {
+    const shallow = kind === 'tangent' || sine <= CONTACT_SINE;
+    const twin = crossings.find(item => {
+      if (!['tangent', 'intersection'].includes(item.kind) || !item.ids || !samePair(item.ids, ids)) return false;
+      const besideContact = shallow && (item.kind === 'tangent' || kind === 'tangent' && (sines.get(item) ?? 1) <= CONTACT_SINE);
+      return distance(point, item.point) <= (besideContact ? touch.reach : mergeRadius);
+    });
     if (twin) {
       if (kind === 'tangent' && twin.kind !== 'tangent') Object.assign(twin, { point, kind });
       return;
     }
-    if (!crossings.some(item=>sameAsRegistered(point,ids,item))) crossings.push({point,ids,kind});
+    if (crossings.some(item=>sameAsRegistered(point,ids,item))) return;
+    const crossing = {point,ids,kind};
+    crossings.push(crossing); sines.set(crossing, sine);
   };
   const exactIndifferences=new Set(state.curves.filter(isIndifference).map(c=>c.id));
   // Exact curve/line solvers consume visible finite straight pieces, regardless of
@@ -292,12 +323,15 @@ export function buildSnapTargets(state, bounds, excludeObjectId = null) {
   // (which miss tangencies) or be extended into an infinite supporting line.
   const exactStraights=shapes.filter(shape=>shape.linear && !exactSketches.has(shape.id) && !exactIndifferences.has(shape.id));
   const exactStraightIds=new Set(exactStraights.map(shape=>shape.id));
+  // The curves themselves, for pairs of curves: analytic ones, and the quadratic pieces of the others.
+  const smoothCurves=new Map(analyticCurves.map(entry=>[entry.curve.id,entry]));
+  const curvePieces=new Map([...exactSketches,...state.curves.filter(curve=>!curveFamilyOf(curve)).map(curve=>[curve.id,shapes.filter(shape=>shape.id===curve.id)])]);
   for (const curve of state.curves.filter(isIndifference)) {
     for (const segment of exactStraights) {
       const lengthSquared=dot(segment.v,segment.v);
       if (!lengthSquared) continue;
       const line={anchor:segment.a,slope:segment.v.x===0?null:segment.v.y/segment.v.x};
-      for (const {point,kind} of indifferenceLineIntersections(curve,line,bounds)) {
+      for (const {point,kind} of familyLineCrossings(curve,line,bounds,touch)) {
         if (inside(dot(sub(point,segment.a),segment.v)/lengthSquared) && isLinePointVisible(point,bounds,state)) {
           addCrossing(point,[curve.id,segment.id],kind);
         }
@@ -308,19 +342,57 @@ export function buildSnapTargets(state, bounds, excludeObjectId = null) {
   // the original quadratic instead, then apply the same visible-domain clipping.
   for (const [id,pieces] of exactSketches) {
     for (const line of shapes.filter(shape=>shape.linear && !exactSketches.has(shape.id))) {
-      for (const curve of pieces) for (const {point,kind} of quadraticLineCrossings(curve,line)) {
-        if (isLinePointVisible(point,bounds,state)) addCrossing(point,[id,line.id],kind);
+      if (smoothCurves.has(line.id)) continue; // Its display chords; the pair is crossed below.
+      for (const curve of pieces) for (const {point,kind,sine} of quadraticLineCrossings(curve,line,touch)) {
+        if (isLinePointVisible(point,bounds,state)) addCrossing(point,[id,line.id],kind,sine);
       }
     }
   }
+  // Two curves are found on their display chords, which interleave beside a contact and stop short
+  // elsewhere. Follow each crossing onto the curves themselves; one that is not there is none.
+  const nearCurve = (id, point) => {
+    const smooth = smoothCurves.get(id);
+    if (smooth) {
+      let best = null;
+      for (const { region, pieces } of smooth.domains) {
+        const p = curveFamilyOf(smooth.curve).nearestPoint(smooth.curve, point, region, pieces);
+        if (p && (!best || distance(p, point) < distance(best, point))) best = p;
+      }
+      return best && { point: best, tangent: curveFamilyOf(smooth.curve).tangentVector(smooth.curve, best) };
+    }
+    let best = null;
+    for (const shape of curvePieces.get(id) ?? []) {
+      const t = nearestParameter(shape, point), p = at(shape, t);
+      if (!best || distance(p, point) < distance(best.point, point)) best = { point: p, tangent: speedAt(shape, t) };
+    }
+    return best;
+  };
+  const onCurves = (point, ids) => {
+    let q = point, a, b, sine = 1;
+    for (let step = 0; step < 24; step++) {
+      a = nearCurve(ids[0], q); b = nearCurve(ids[1], q);
+      const size = a?.tangent && b?.tangent ? Math.hypot(a.tangent.x, a.tangent.y) * Math.hypot(b.tangent.x, b.tangent.y) : 0;
+      if (!size) return null;
+      const turn = cross(a.tangent, b.tangent);
+      sine = Math.abs(turn) / size;
+      if (distance(a.point, b.point) < 1e-10) break;
+      if (sine < 1e-12) return null;
+      const t = cross(sub(b.point, a.point), b.tangent) / turn;
+      q = { x: a.point.x + t * a.tangent.x, y: a.point.y + t * a.tangent.y };
+      if (distance(q, point) > touch.reach * 2) return null;
+    }
+    return distance(a.point, b.point) < 1e-8 ? { point: a.point, sine } : null;
+  };
   for (let i = 0; i < shapes.length; i++) {
     for (let j = i + 1; j < shapes.length; j++) {
       if (shapes[i].id === shapes[j].id) continue;
       if ((exactIndifferences.has(shapes[i].id) && exactStraightIds.has(shapes[j].id)) || (exactIndifferences.has(shapes[j].id) && exactStraightIds.has(shapes[i].id))) continue;
-      const aSketch=exactSketches.has(shapes[i].id),bSketch=exactSketches.has(shapes[j].id);
-      if ((aSketch && !bSketch && shapes[j].linear) || (bSketch && !aSketch && shapes[i].linear)) continue;
-      for (const point of intersections(shapes[i], shapes[j])) {
-        addCrossing(point,[shapes[i].id,shapes[j].id]);
+      const aSketch=exactSketches.has(shapes[i].id),bSketch=exactSketches.has(shapes[j].id),ids=[shapes[i].id,shapes[j].id];
+      const curved=ids.every(id=>curvePieces.has(id)||smoothCurves.has(id));
+      if (!curved && ((aSketch && !bSketch && shapes[j].linear) || (bSketch && !aSketch && shapes[i].linear))) continue;
+      for (const point of intersections(shapes[i], shapes[j], touch)) {
+        const met=curved?onCurves(point,ids):{point};
+        if (met) addCrossing(met.point,ids,'intersection',met.sine);
       }
     }
   }

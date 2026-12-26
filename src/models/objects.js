@@ -7,6 +7,7 @@ import { sketchControls, displayedSketchSegments, validSketch, unitVector, trans
 import { displayedSumSegments } from '../graph/sum.js';
 import { clipSegment, validPoint, rulerMetrics } from '../graph/ruler.js';
 import { validFill, fillTouchesRectangle } from '../graph/fill.js';
+import { FILL_LABEL_LENGTH } from '../graph/fill-style.js';
 import { OBJECT_TYPES } from './object-types.js';
 import { isTrimmed, lineEndPoints, normalizeExtent, rotatedExtent } from '../graph/line-extent.js';
 import { withEndsSwapped } from '../links.js';
@@ -229,7 +230,7 @@ export class FillObject extends MovableObject {
     const object = this.data;
     if (typeof patch.color === 'string' && /^#[0-9a-f]{6}$/i.test(patch.color)) object.color = patch.color;
     // The letter on the area is its name on the sheet; an empty one leaves the area plain.
-    if (typeof patch.label === 'string') { object.label = patch.label.slice(0, 12); object.name = `구역 ${object.label}`.trim(); }
+    if (typeof patch.label === 'string') { object.label = patch.label.slice(0, FILL_LABEL_LENGTH); object.name = `구역 ${object.label}`.trim(); }
     if (Number.isFinite(patch.opacity)) object.opacity = Math.max(0.1, Math.min(0.6, patch.opacity));
     if (validPoint(patch.anchor)) {
       const moved = this.translate({ x: patch.anchor.x - object.anchor.x, y: patch.anchor.y - object.anchor.y });

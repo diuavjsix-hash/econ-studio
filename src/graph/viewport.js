@@ -6,10 +6,12 @@ export const QUADRANT_MODES = {
   // Two graphs back to back on one sheet: a shared y axis, x read as positive on both sides.
   face: { label: '대면', quadrants: [1, 2], origin: 'bottom-center' },
   // Several graphs on one sheet with one scale. The upper-left origin is (0,0); rows step down by
-  // lowerHeight and the right column starts at x = leftWidth (see PANEL_SHEETS).
+  // lowerHeight and columns step right by leftWidth (see PANEL_SHEETS).
   stacked: { label: '상하 2단', quadrants: [1, 4], origin: 'middle-left' },
   stacked3: { label: '상하 3단', quadrants: [1, 4], origin: 'middle-left' },
   grid: { label: '2×2', quadrants: [1, 4], origin: 'middle-left' },
+  side: { label: '좌우 2단', quadrants: [1], origin: 'bottom-left' },
+  side3: { label: '좌우 3단', quadrants: [1], origin: 'bottom-left' },
 };
 /** Face-to-face sheets read internal x < 0 as the facing graph's positive x. */
 export const faceToFace = mode => mode === 'face';
@@ -22,6 +24,8 @@ export const PANEL_SHEETS = Object.freeze({
   stacked: [['upper'], ['lower']],
   stacked3: [['upper'], ['middle'], ['lower']],
   grid: [['upper', 'right'], ['lower', 'lower-right']],
+  side: [['upper', 'right']],
+  side3: [['upper', 'middle', 'right']],
 });
 /** Korean names of the graphs that are not the upper-left one, for axis labels and settings. */
 export const PANEL_NAMES = Object.freeze({ upper: '', middle: '가운데', lower: '아래', right: '오른쪽', 'lower-right': '오른쪽 아래' });
@@ -30,10 +34,12 @@ export const DEFAULT_LOWER_HEIGHT = 6, MIN_LOWER_HEIGHT = 2, MAX_LOWER_HEIGHT = 
 export const DEFAULT_LEFT_WIDTH = 9, MIN_LEFT_WIDTH = 2, MAX_LEFT_WIDTH = 40;
 /** A graph's axes end this far (math units) short of the next graph's axes. */
 export const PANEL_GAP = 0.5;
+/** Graphs in a single row are at most this many times as tall as a column is wide, near the shape such graphs have in books. */
+const ROW_TALLNESS = 1.25;
 const clampSize = (value, min, max, fallback) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 /** Height of each graph below the top row. */
 export const lowerHeightOf = state => clampSize(state?.lowerHeight, MIN_LOWER_HEIGHT, MAX_LOWER_HEIGHT, DEFAULT_LOWER_HEIGHT);
-/** Width of the left column on a 2×2 sheet; the right column gets the rest of the view. */
+/** Width of each column but the last, which gets the rest of the view. */
 export const leftWidthOf = state => clampSize(state?.leftWidth, MIN_LEFT_WIDTH, MAX_LEFT_WIDTH, DEFAULT_LEFT_WIDTH);
 
 /**
@@ -53,12 +59,12 @@ export function sheetPanels(state) {
     label: key === 'upper' ? '원점' : `${PANEL_NAMES[key]} 원점`,
   })));
 }
-/** The graph a point belongs to: rows split at each x axis, columns at the right graph's y axis. */
+/** The graph a point belongs to: rows split at each x axis, columns at each y axis. */
 export function panelAt(point, state) {
   const panels = sheetPanels(state);
   if (!panels.length) return null;
   const rows = PANEL_SHEETS[state.quadrantMode], height = lowerHeightOf(state), width = leftWidthOf(state);
-  const row = point.y >= 0 ? 0 : Math.max(1, Math.min(rows.length - 1, Math.ceil(-point.y / height - 1e-9)));
+  const row = point.y >= 0 ? 0 : Math.min(rows.length - 1, Math.max(1, Math.ceil(-point.y / height - 1e-9)));
   const column = Math.max(0, Math.min(rows[row].length - 1, Math.floor(point.x / width + 1e-9)));
   return panels.find(panel => panel.row === row && panel.column === column);
 }
@@ -96,17 +102,18 @@ export function createViewport(width, height, mode, { flipX = false, flipY = fal
   const room = { left: flipX ? insets.right : insets.left, right: flipX ? insets.left : insets.right, top: flipY ? insets.bottom : insets.top, bottom: flipY ? insets.top : insets.bottom };
   const frame = { left: room.left, right: width - room.right, top: room.top, bottom: height - room.bottom };
   if (panelSheet(mode)) {
-    // Each lower row is lowerHeight tall and the left column leftWidth wide; the top row and the
-    // right column get the rest of the view. No zoom.
+    // Each lower row is lowerHeight tall and each column but the last leftWidth wide; the top row and
+    // the last column get the rest of the view. No zoom.
     const rows = PANEL_SHEETS[mode], columns = rows[0].length;
     const depth = lowerHeightOf({ lowerHeight }), across = leftWidthOf({ leftWidth });
-    const plot = frame;
-    const unit = Math.max(0.5, Math.min(56, width / 16, (plot.bottom - plot.top) / (rows.length * depth),
+    const spare = rows.length > 1 ? 0 : Math.max(0, frame.bottom - frame.top - ROW_TALLNESS * (frame.right - frame.left) / columns);
+    const plot = { ...frame, top: frame.top + spare / 2, bottom: frame.bottom - spare / 2 };
+    const unit = Math.max(0.5, Math.min(56, width / 16, rows.length > 1 ? (plot.bottom - plot.top) / (rows.length * depth) : Infinity,
       columns > 1 ? (plot.right - plot.left) / (columns * across) : Infinity));
     const below = (rows.length - 1) * depth * unit;
     const xDirection = flipX ? -1 : 1, yDirection = flipY ? -1 : 1;
     return { width, height, unit, plot, xDirection, yDirection, cx: flipX ? plot.right : plot.left, cy: flipY ? plot.top + below : plot.bottom - below,
-      bounds: { xMin: 0, xMax: (plot.right - plot.left) / unit, yMin: -(rows.length - 1) * depth, yMax: (plot.bottom - plot.top - below) / unit } };
+      bounds: { xMin: 0, xMax: (plot.right - plot.left) / unit, yMin: rows.length > 1 ? -(rows.length - 1) * depth : 0, yMax: (plot.bottom - plot.top - below) / unit } };
   }
   if (mode==='edgeworth') {
     const unit=Math.max(0.01,Math.min((width-96)/boxSize.width,(height-96)/boxSize.height));

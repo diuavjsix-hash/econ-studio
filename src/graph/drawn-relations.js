@@ -1,7 +1,7 @@
 import { buildSnapTargets, guidedSnapCandidates } from './snap.js';
 import { curveTangentsAt } from './curve-contacts.js';
 import { lineEndPoints } from './line-extent.js';
-import { sketchRolePoint } from './sketch.js';
+import { sketchMinimum, sketchRolePoint } from './sketch.js';
 import { directionOf } from './math.js';
 import { sumValue } from './sum.js';
 import { PANEL_SHEETS, panelSheet, lowerHeightOf, leftWidthOf } from './viewport.js';
@@ -41,7 +41,7 @@ export function documentBounds(state) {
   const r = reach * 1.5 + 10;
   if (panelSheet(state.quadrantMode)) {
     const rows = PANEL_SHEETS[state.quadrantMode];
-    return { xMin: 0, xMax: (rows[0].length - 1) * leftWidthOf(state) + r, yMin: -(rows.length - 1) * lowerHeightOf(state), yMax: r };
+    return { xMin: 0, xMax: (rows[0].length - 1) * leftWidthOf(state) + r, yMin: rows.length > 1 ? -(rows.length - 1) * lowerHeightOf(state) : 0, yMax: r };
   }
   return { xMin: state.quadrantMode === 'first' ? 0 : -r, xMax: r, yMin: state.quadrantMode === 'all' ? -r : 0, yMax: r };
 }
@@ -172,26 +172,40 @@ function targetPoint(link, subject, context) {
   if (link.type === 'point') return point(wanted[0]) ?? null;
   if (link.type === 'kink') return state.curves.find(c => c.id === wanted[0])?.anchor ?? null;
   if (link.type === 'endpoint') return nearestTo(ends.filter(end => end.object === wanted[0]).map(end => end.point), at);
-  if (link.type === 'minimum') return nearestTo(targets.crossings.filter(c => c.kind === 'minimum' && c.ids.includes(wanted[0])).map(c => c.point), at);
+  // The lowest point of the curve itself: its mark on the sheet may be hidden again.
+  if (link.type === 'minimum') { const curve = (state.sketches ?? []).find(sketch => sketch.id === wanted[0]); return curve ? sketchMinimum(curve) : null; }
   const own = subjectPoint(subject, link.role);
   if (link.type === 'on' && own) return own;
   if (link.type === 'tangent' && link.follow && own) return own;
   // Two targets meet each other there; one target meets the subject there.
   const meeting = wanted.length >= 2 ? wanted : [link.ids[0], ...wanted];
-  const found = targets.crossings.filter(c => meeting.every(id => c.ids?.includes(id))).map(c => c.point);
-  return nearestTo(found, at ?? own) ?? (own && link.type === 'on' ? own : null);
+  const here = own ?? at, met = nearestTo(targets.crossings.filter(c => meeting.every(id => c.ids?.includes(id))).map(c => c.point), here);
+  if (met && here && distance(met, here) <= context.tolerance) return met;
+  // One place is registered once, under the first shapes that meet there. Where others pass through
+  // it too (a curve drawn through a crossing, the ends of two segments), look at what is really there.
+  if (here && meeting.every(id => relationAt(here, context).on.includes(id))) return here;
+  if (met) return met;
+  return own && link.type === 'on' ? own : null;
+}
+
+/** An L has no tangent at its corner: a stroke touches it there by passing without entering between the arms. */
+function restsOnKink(relation, curve, stroke, state) {
+  if (!relation.features.some(f => f.object === curve && f.kind === 'kink') || !relation.on.includes(stroke)) return false;
+  const line = state.lines.find(item => item.id === stroke), slope = line ? line.slope : relation.slopes[stroke];
+  return !(slope > 0);
 }
 
 /** Whether a link is still satisfied by the drawing, judged by the same reading as `relations`. */
-function linkHolds(link, subject, here, relation, tolerance) {
+function linkHolds(link, subject, here, relation, { state, tolerance }) {
   const wanted = link.ids.slice(1), own = subjectPoint(subject, link.role);
   const subjectThere = subject.type === 'point' || (own && link.role !== 'shape') ? Boolean(own) && distance(own, here) <= tolerance : relation.on.includes(subject.id);
   if (!subjectThere) return false;
   switch (link.type) {
     case 'point': return relation.points.includes(wanted[0]);
-    case 'tangent': return wanted.length >= 2 ? relation.tangent.some(pair => samePair(pair, wanted[0], wanted[1])) : relation.tangent.some(pair => samePair(pair, subject.id, wanted[0]));
+    case 'tangent': { const [a, b] = wanted.length >= 2 ? wanted : [subject.id, wanted[0]]; return relation.tangent.some(pair => samePair(pair, a, b)) || restsOnKink(relation, a, b, state) || restsOnKink(relation, b, a, state); }
     case 'endpoint': return relation.features.some(f => f.object === wanted[0] && (f.kind === 'start' || f.kind === 'end'));
-    case 'kink': case 'minimum': return relation.features.some(f => f.object === wanted[0] && f.kind === link.type);
+    case 'kink': return relation.features.some(f => f.object === wanted[0] && f.kind === 'kink');
+    case 'minimum': return relation.on.includes(wanted[0]);
     default: return wanted.every(id => relation.on.includes(id));
   }
 }
@@ -212,7 +226,7 @@ export function describeLinks(state, context = relationContext(state)) {
   const recorded = (state.links ?? []).filter(link => byId.has(link.ids[0])).map(link => ({ ...link, follow: false }));
   return [...follow, ...recorded].map(link => {
     const subject = byId.get(link.ids[0]), here = targetPoint(link, subject, context);
-    const holds = Boolean(here) && linkHolds(link, subject, here, relationAt(here, context), context.tolerance);
+    const holds = Boolean(here) && linkHolds(link, subject, here, relationAt(here, context), context);
     const { at, ...rest } = link;
     return { ...rest, at: holds ? { ...here } : at ?? (here ? { ...here } : undefined), status: holds ? 'holds' : 'broken' };
   });

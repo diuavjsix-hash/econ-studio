@@ -1,16 +1,15 @@
 import { ROLE_COLORS } from '../models/palette.js';
 import { SVG_RENDERER } from './svg-renderer.js';
 import { toScreen } from './viewport.js';
-import { directionOf } from './math.js';
 import { displayedLineSegments } from './display.js';
 import { lineFromPoints } from './line-extent.js';
 import { constrainRuler, directionLock, alongDirection } from './ruler.js';
 import { curveTangentsAt } from './curve-contacts.js';
 import { drawSketch } from './sketch-view.js';
 import { distance, draftSketch, sketchAnchorIndex } from './sketch.js';
-import { snapSketchTangent } from './sketch-magnets.js';
+import { snapSketchTangent, snapSketchContact } from './sketch-magnets.js';
 import { draggedCurve } from './drag-curve.js';
-import { findFillRegion, fillKey } from './fill.js';
+import { findFillRegion, fillKey, joinRegions } from './fill.js';
 import { TOOL_MODES, toolModeOf } from '../tool-modes.js';
 
 const element = (...args) => SVG_RENDERER.element(...args);
@@ -200,9 +199,12 @@ export class SketchCreation extends CreationTool {
     return snapSketchTangent(point, ctx.state, ctx.viewport.bounds, ctx.handUnit ?? ctx.viewport.unit, { previous: session.hover?.target,
       altKey: event.altKey, enabled: ctx.state.pointSnap, directId: event.target?.closest?.('[data-id]')?.dataset.id });
   }
-  /** A point after the start touches a line, unless a placed point was just snapped: **점 맞춤** comes first. */
+  /**
+   * A point after the start touches what it lands on: a contact already there, joining it, or else a
+   * line, unless a placed point was just snapped: **점 맞춤** comes first.
+   */
   passTarget(raw, event, ctx, session) {
-    return ctx.snapTarget?.kind === 'point' ? null : this.tangentTarget(raw, event, ctx, session);
+    return snapSketchContact(ctx.snapTarget, ctx.state) ?? (ctx.snapTarget?.kind === 'point' ? null : this.tangentTarget(raw, event, ctx, session));
   }
   /**
    * The curve through the clicks, ending at `end` ({ point }) or else at the last click.
@@ -247,7 +249,7 @@ export class SketchCreation extends CreationTool {
     if (double) { if (session.clicks.length > 1) this.finish(session, ctx); return true; }
     const plain = ctx.snappedPosition(raw, event), plainSnap = ctx.snapTarget;
     const target = session.clicks.length ? this.passTarget(raw, event, ctx, session) : null;
-    const click = { point: target?.point ?? plain, tangent: target ? directionOf(target.line.slope) : null, snap: target ?? plainSnap, plain, plainSnap };
+    const click = { point: target?.point ?? plain, tangent: target?.direction ?? null, snap: target ?? plainSnap, plain, plainSnap };
     const previous = session.clicks.at(-1);
     if (previous && distance(previous.point, click.point) < 1e-6) return true;
     session.clicks.push(click); session.notice = '';
@@ -327,29 +329,64 @@ export class SketchCreation extends CreationTool {
   hintStep(session) { return { clicks: session.clicks.length, dragging: Boolean(session.dragTo), touching: Boolean(session.clicks.length && session.hover?.target), notice: session.notice }; }
 }
 
+const FILL_DRAG_PX = 8, FILL_STEP_PX = 4;
+/** A click paints the enclosed region under it; a drag paints every region it passes as one area. */
 export class FillCreation extends CreationTool {
   get slot() { return 'fills'; }
   get svgClass() { return 'is-filling'; }
   layerAttributes(ctx) { return { class: 'fill-preview-layer', 'clip-path': `url(#${ctx.clipId})`, 'pointer-events': 'none' }; }
-  createSession() { return { hover: null, message: '' }; }
+  /** press: the regions gathered since the button went down, all from one search. */
+  createSession() { return { hover: null, message: '', press: null }; }
+  /** The region at a point, enclosed or else closed at its open sides, with the search it belongs to. */
+  find(point, ctx) {
+    for (const regions of [() => ctx.fillRegions(), () => ctx.fillRegions({ sides: true })].map(search => search())) {
+      const region = findFillRegion(regions, point);
+      if (region) return { region, regions };
+    }
+    return { region: null, regions: null };
+  }
   pointerDown(session, event, ctx) {
     event.preventDefault();
-    session.hover = findFillRegion(ctx.fillRegions(), ctx.worldPoint(event));
-    session.message = session.hover ? '' : '이곳은 선으로 둘러싸여 있지 않습니다.';
-    if (session.hover) ctx.store.addFill(session.hover); else ctx.redraw(this);
+    const point = ctx.worldPoint(event), { region, regions } = this.find(point, ctx);
+    session.hover = region; session.message = region ? '' : '이곳은 선으로 둘러싸여 있지 않습니다.';
+    if (region) { session.press = { id: event.pointerId, regions, cells: [region], point, x: event.clientX, y: event.clientY, dragging: false }; ctx.capturePointer(event.pointerId); }
+    ctx.redraw(this);
     return true;
   }
   pointerMove(session, event, ctx) {
-    session.message = ''; session.hover = findFillRegion(ctx.fillRegions(), ctx.worldPoint(event)); ctx.redraw(this);
+    const { press } = session, point = ctx.worldPoint(event);
+    session.message = '';
+    if (press?.id === event.pointerId) {
+      press.dragging ||= Math.hypot(event.clientX - press.x, event.clientY - press.y) >= FILL_DRAG_PX;
+      if (press.dragging) this.gather(press, point, ctx);
+      session.hover = joinRegions(press.cells);
+    } else session.hover = this.find(point, ctx).region;
+    ctx.redraw(this);
     return true;
   }
-  clearHover(session, ctx) { session.hover = null; session.message = ''; ctx.redraw(this); }
+  /** Add the regions between the last place and this one; a quick drag passes narrow ones between two events. */
+  gather(press, point, ctx) {
+    const steps = Math.max(1, Math.ceil(distance(press.point, point) * (ctx.handUnit ?? ctx.viewport.unit) / FILL_STEP_PX));
+    for (let i = 1; i <= steps; i++) {
+      const at = { x: press.point.x + (point.x - press.point.x) * i / steps, y: press.point.y + (point.y - press.point.y) * i / steps };
+      const region = findFillRegion(press.regions, at);
+      if (region && !press.cells.includes(region)) press.cells.push(region);
+    }
+    press.point = point;
+  }
+  pointerEnd(session, event, ctx) {
+    const { press } = session;
+    if (press?.id !== event.pointerId) return;
+    session.press = null; ctx.releasePointer(event.pointerId);
+    if (event.type === 'pointerup') ctx.store.addFill(joinRegions(press.cells)); else ctx.redraw(this);
+  }
+  clearHover(session, ctx) { session.hover = null; session.message = ''; session.press = null; ctx.redraw(this); }
   sync(session, next, previous) {
-    if (next.fillSelected !== previous.fillSelected || next.historyRevision !== previous.historyRevision) { session.hover = null; session.message = ''; }
+    if (next.fillSelected !== previous.fillSelected || next.historyRevision !== previous.historyRevision) { session.hover = null; session.message = ''; session.press = null; }
   }
   draw(session, layer, ctx, { rendering = false } = {}) {
     const { state } = ctx;
-    if (rendering && ctx.pointer) session.hover = findFillRegion(ctx.fillRegions(), ctx.worldPoint(ctx.pointer));
+    if (rendering && ctx.pointer && !session.press) session.hover = this.find(ctx.worldPoint(ctx.pointer), ctx).region;
     if (session.hover) {
       const existing = state.fills?.find(fill => fillKey(fill) === session.hover.key);
       const color = existing && state.fillAutoColor ? existing.color : state.fillColor;

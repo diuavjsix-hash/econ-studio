@@ -30,8 +30,10 @@ export function mountAxes(root, store) {
     const panels = new Set(sheetPanels(state).map(panel => panel.key));
     root.querySelector('#panel-settings').hidden = !panels.size;
     root.querySelector('#left-width-setting').hidden = !panels.has('right');
+    root.querySelector('#lower-height-setting').hidden = !panels.has('lower');
     lowerHeight.setValue(state.lowerHeight); leftWidth.setValue(state.leftWidth);
     root.querySelector('label[for="lower-height"] .field-label').textContent = panels.has('middle') ? '가운데·아래 그래프 높이' : '아래 그래프 높이';
+    root.querySelector('label[for="left-width"] .field-label').textContent = panels.has('middle') ? '왼쪽·가운데 그래프 너비' : '왼쪽 그래프 너비';
     for (const group of panelAxes) {
       const key = group.dataset.panelAxes;
       group.hidden = !panels.has(key);

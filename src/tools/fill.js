@@ -1,11 +1,11 @@
-import { FILL_COLORS } from '../graph/fill-style.js';
+import { FILL_COLORS, FILL_LABEL_LENGTH } from '../graph/fill-style.js';
 import { rangeField, RangeControl, swatches, textField, group } from '../ui/controls.js';
 
 /** The tool's options (`paint`), or the settings of a painted region (`edit`). */
 export function fillControls(mode) {
   const opacity = rangeField({id:`fill-${mode}-opacity`,label:'진하기',outputId:`fill-${mode}-value`,output:'16%',min:10,max:60,step:1,value:16});
   return mode === 'paint' ? `<div class="fill-next"><span class="field-label">다음 구역</span><span id="fill-next-badge" class="fill-next-badge">A</span></div>${opacity}`
-    : textField({ id: 'fill-label', label: '이름', maxlength: 12 }) + group('색', swatches({ label: '구역 색', colors: FILL_COLORS, data: { 'fill-mode': mode } })) + opacity;
+    : textField({ id: 'fill-label', label: '이름', maxlength: FILL_LABEL_LENGTH }) + group('색', swatches({ label: '구역 색', colors: FILL_COLORS, data: { 'fill-mode': mode } })) + opacity;
 }
 
 export function mountFillTool(root, store) {

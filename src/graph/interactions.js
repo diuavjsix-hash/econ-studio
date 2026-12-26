@@ -58,7 +58,7 @@ export class StrokeInteraction extends MovableInteraction {
   magnet() { throw new TypeError('A stroke interaction must implement magnet()'); }
   snap(object, anchor, axis, point, event, ctx) {
     const tangentSnap = this.magnet({ ...object, anchor }, ctx.state, ctx.viewport.bounds, ctx.viewport.unit,
-      { previous: ctx.tangentSnap, reference: point, altKey: event.altKey, axis });
+      { previous: ctx.tangentSnap, reference: point, altKey: event.altKey, axis, targets: ctx.snapTargets?.() });
     return { patch: { anchor: tangentSnap?.anchor ?? anchor }, tangentSnap };
   }
 }
@@ -214,7 +214,7 @@ export class SketchInteraction extends MovableInteraction {
       if (curve.binding) return { patch: { anchor: this.lockedAnchor(curve, moved.anchor, moved.axis, ctx.state), translate: true }, tangentSnap: null };
       const raw = { ...curve, ...translatedSketch(curve, { x: moved.anchor.x - curve.anchor.x, y: moved.anchor.y - curve.anchor.y }) };
       const tangentSnap = snapMovingCurve(raw, ctx.state, ctx.viewport.bounds, ctx.viewport.unit,
-        { previous: ctx.tangentSnap, reference: point, altKey: event.altKey, axis: moved.axis });
+        { previous: ctx.tangentSnap, reference: point, altKey: event.altKey, axis: moved.axis, targets: ctx.snapTargets?.() });
       const anchor = tangentSnap?.anchor ?? moved.anchor;
       return { patch: { ...translatedSketch(curve, { x: anchor.x - curve.anchor.x, y: anchor.y - curve.anchor.y }), translate: true }, tangentSnap };
     }

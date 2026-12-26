@@ -1,10 +1,11 @@
 import { curveControlPoints, curveTangentRays } from './curve.js';
 import { sketchControls, quadraticPoint } from './sketch.js';
-import { clipLine } from './math.js';
+import { clipLine, directionOf } from './math.js';
 import { validPoint } from './ruler.js';
 import { isLinePointVisible } from './display.js';
 import { curveFamilyOf } from '../models/curve-families.js';
 import { independentSnapState } from './snap-context.js';
+import { contactGap, contactReach } from './contact-tolerance.js';
 import { sumSources, sumError, sourceValue, sumBreakpoints, sumSpan } from './sum.js';
 
 const cross = (a, b) => a.x * b.y - a.y * b.x;
@@ -227,7 +228,7 @@ export function searchContactDirections(fn, low, high, roots) {
   }
   return found.sort((a, b) => a - b).filter((t, i, all) => !i || Math.abs(t - all[i - 1]) > 1e-8);
 }
-export function isolatedContact(a, b, theta, range, transformPoint = p => p) {
+export function isolatedContact(a, b, theta, range, transformPoint = p => p, apart = 1e-7) {
   if (a.straight && b.straight) return false;
   if (a.straight || b.straight) return true;
   const step = Math.max(1e-4, Math.min(0.02, (range[1] - range[0]) * 0.1));
@@ -238,7 +239,7 @@ export function isolatedContact(a, b, theta, range, transformPoint = p => p) {
     if (!m || !target) continue;
     probes++;
     const point = transformPoint(m.point);
-    if (distance(point, target.point) > 1e-7) return true;
+    if (distance(point, target.point) > apart) return true;
   }
   return !probes; // Isolated shared endpoint directions need no invented extension.
 }
@@ -251,8 +252,11 @@ export function contactsAtDirection(a, b, theta) {
   return m && t && Math.abs(cross(m.tangent, t.tangent)) <= 1e-7 ? { m, t } : null;
 }
 
-/** Existing contacts only: never fit or move either curve to create a point target. */
-export function curvePairContacts(a, b) {
+/**
+ * Existing contacts only: never fit or move either curve to create a point target. `gap` is how far
+ * apart touching curves may be (contact-tolerance.js), `reach` how near two readings are one contact.
+ */
+export function curvePairContacts(a, b, { gap = 1e-7, reach = 1e-7 } = {}) {
   const found = [];
   for (const range of contactDirectionRanges(a, b)) {
     const residual = theta => {
@@ -260,12 +264,18 @@ export function curvePairContacts(a, b) {
       return pair ? distance(pair.m.point, pair.t.point) ** 2 : Infinity;
     };
     for (const theta of searchContactDirections(residual, ...range, false)) {
-      const pair = contactsAtDirection(a, b, theta);
-      if (!pair || distance(pair.m.point, pair.t.point) > 1e-7 || !isolatedContact(a, b, theta, range)) continue;
-      if (!found.some(contact => distance(contact.point, pair.t.point) < 1e-7)) found.push({ point: pair.t.point, tangent: pair.t.tangent });
+      const pair = contactsAtDirection(a, b, theta), apart = pair ? distance(pair.m.point, pair.t.point) : Infinity;
+      if (apart > gap || !isolatedContact(a, b, theta, range, undefined, apart > 1e-7 ? gap : 1e-7)) continue;
+      found.push({ point: pair.t.point, tangent: pair.t.tangent, apart });
     }
   }
-  return found;
+  return closestContacts(found, reach);
+}
+/** One contact per place: the closest reading of those within `reach` of each other. */
+function closestContacts(found, reach) {
+  const kept = [];
+  for (const contact of [...found].sort((a, b) => a.apart - b.apart)) if (!kept.some(other => distance(other.point, contact.point) < reach)) kept.push(contact);
+  return kept;
 }
 
 export function coincidentCurves(curve, target) {
@@ -291,19 +301,16 @@ export function coincidentCurves(curve, target) {
 export function buildCurveContactTargets(state, bounds, excludeObjectId = null) {
   state = independentSnapState(state, excludeObjectId);
   const curves = [...(state.curves ?? []), ...(state.sketches ?? []), ...(state.sums ?? [])];
-  const branches = curves.map(c => strokeContactBranches(c, state, bounds)), targets = [];
+  const branches = curves.map(c => strokeContactBranches(c, state, bounds)), targets = [], gap = contactGap(bounds), reach = contactReach(bounds);
   for (let i = 0; i < curves.length; i++) for (let j = i + 1; j < curves.length; j++) {
     const [a, b] = [curves[i], curves[j]];
     if (a.type === 'sum' || b.type === 'sum') {
       // A sum overlaps its own sources wherever the others add nothing; that is not a contact.
       if ((a.type === 'sum' && b.type === 'sum') || (a.type === 'sum' ? a : b).sourceIds.includes((a.type === 'sum' ? b : a).id)) continue;
     } else if (coincidentCurves(a, b)) continue;
-    for (const a of branches[i]) for (const b of branches[j]) for (const { point, tangent } of curvePairContacts(a, b)) {
-      if (!isLinePointVisible(point, bounds, state)) continue;
-      const ids = [curves[i].id, curves[j].id];
-      if (!targets.some(t => t.ids[0] === ids[0] && t.ids[1] === ids[1] && distance(t.point, point) < 1e-7)) {
-        targets.push({ point, ids, kind: 'tangent', contactTangent: tangent });
-      }
+    const found = branches[i].flatMap(a => branches[j].flatMap(b => curvePairContacts(a, b, { gap, reach })));
+    for (const { point, tangent } of closestContacts(found, reach)) {
+      if (isLinePointVisible(point, bounds, state)) targets.push({ point, ids: [curves[i].id, curves[j].id], kind: 'tangent', contactTangent: tangent });
     }
   }
   return targets;
@@ -314,7 +321,7 @@ export function buildCurveContactTargets(state, bounds, excludeObjectId = null) 
  * geometry (analytic family or quadratic piece). Parallel directions merge their ids;
  * a kink or a point off the curve gives none.
  */
-export function curveTangentsAt(state, bounds, point, ids, tolerance = 1e-6) {
+export function curveTangentsAt(state, bounds, point, ids, tolerance = 1e-5) {
   const listed = new Set(ids ?? []), found = [];
   if (!listed.size || !validPoint(point)) return found;
   const limit = tolerance * Math.max(1, length(point));
@@ -342,8 +349,19 @@ export function curveTangentsAt(state, bounds, point, ids, tolerance = 1e-6) {
 
 export const slopeOfDirection = d => Math.abs(d.x) < 1e-12 ? null : d.y / d.x;
 /** Existing curve-curve contacts at this point, with their shared tangent. A kink has none. */
-export function contactTangentsAt(crossings, point, tolerance = 1e-6) {
+export function contactTangentsAt(crossings, point, tolerance = 1e-5) {
   return crossings.filter(target => target.kind === 'tangent' && target.contactTangent && distance(target.point, point) < tolerance);
+}
+/** The one direction of the strokes at an existing contact: of a line or an axis in it, else of its curves. */
+export function contactDirection(contact, state) {
+  if (contact?.kind !== 'tangent') return null;
+  if (contact.contactTangent) return contact.contactTangent;
+  for (const id of contact.ids ?? []) {
+    const line = state.lines.find(line => line.id === id);
+    if (line) return directionOf(line.slope);
+    if (id.startsWith('axis-')) return id.endsWith('-x') ? { x: 1, y: 0 } : { x: 0, y: 1 };
+  }
+  return null;
 }
 /** Slope of the common tangent when a point sits on a curve-curve contact, else null. */
 export function contactTangentSlope(state, bounds, point) {

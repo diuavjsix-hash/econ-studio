@@ -7,6 +7,7 @@ import { directionOf } from './graph/math.js';
 import { linePointAt, lineParameter, normalizeExtent, slopeThrough } from './graph/line-extent.js';
 import { normalizedThrough, projectOnLine, unitVector, validSketch } from './graph/sketch.js';
 import { validFill } from './graph/fill.js';
+import { FILL_LABEL_LENGTH } from './graph/fill-style.js';
 import { validPoint } from './graph/ruler.js';
 import { LINK_TYPES, isLinkRole } from './links.js';
 import { canReparent } from './objects.js';
@@ -19,7 +20,7 @@ export const OLDEST_VERSION = 12;
 /** A file that cannot be opened; the message is shown to the user as it is. */
 export class ImportError extends Error {}
 
-const TYPE_MODES = Object.freeze({ edgeworth: 'edgeworth', 'face-to-face': 'face', stacked: 'stacked', 'stacked-3': 'stacked3', 'grid-2x2': 'grid' });
+const TYPE_MODES = Object.freeze({ edgeworth: 'edgeworth', 'face-to-face': 'face', stacked: 'stacked', 'stacked-3': 'stacked3', 'grid-2x2': 'grid', 'side-by-side': 'side', 'side-by-side-3': 'side3' });
 const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const point = value => validPoint(value) ? { x: value.x, y: value.y } : null;
 const text = (value, fallback = '') => typeof value === 'string' ? value.slice(0, 80) : fallback;
@@ -81,7 +82,7 @@ const READ = {
   fill(o) {
     if (!validFill(o)) return null;
     const rings = o.rings.map(ring => ring.map(point));
-    return { rings, anchor: point(o.anchor) ?? { ...rings[0][0] }, opacity: number(o.opacity, 0.24, 0.1, 0.6), ...(typeof o.label === 'string' ? { label: o.label.slice(0, 12) } : {}) };
+    return { rings, anchor: point(o.anchor) ?? { ...rings[0][0] }, opacity: number(o.opacity, 0.24, 0.1, 0.6), ...(typeof o.label === 'string' ? { label: o.label.slice(0, FILL_LABEL_LENGTH) } : {}) };
   },
   ruler(o) {
     const anchor = point(o.anchor), end = point(o.end);

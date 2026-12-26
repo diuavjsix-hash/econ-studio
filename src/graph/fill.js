@@ -9,6 +9,8 @@ import { guideSegments } from './point.js';
 
 // All tolerances are mathematical distances, independent of screen size or zoom.
 const EPS = 1e-8, FLATNESS = 0.0005;
+/** What stands on a curve lies this near its chords, also after a file rounded its numbers. */
+const JOIN_REACH = 0.002;
 const WHOLE_PLANE = Object.freeze({ xMin: -1e6, xMax: 1e6, yMin: -1e6, yMax: 1e6 });
 const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
 const cross = (a, b) => a.x * b.y - a.y * b.x;
@@ -97,8 +99,26 @@ function closingSegments(state, axes) {
   return closing;
 }
 
+/**
+ * The sides of an area under strokes that stop short of the axes: straight down from their first and
+ * last drawn end to the x axis. A stroke that runs off the sheet has no end there, so that side stays open.
+ */
+function openSides(segments, axes, bounds) {
+  const level = axes.filter(axis => axis.points[0].y === axis.points[1].y), strokes = segments.filter(segment => !axes.some(axis => axis.id === segment.id));
+  if (level.length !== 1 || !strokes.length) return [];
+  const y = level[0].points[0].y, points = strokes.flatMap(segment => [segment.a, segment.b]);
+  return [Math.min, Math.max].flatMap(pick => {
+    const x = pick(...points.map(p => p.x));
+    if (x <= bounds.xMin + EPS || x >= bounds.xMax - EPS) return [];
+    // Where several stop together, the farthest from the axis closes them all.
+    const end = points.filter(p => Math.abs(p.x - x) < EPS).reduce((far, p) => Math.abs(p.y - y) > Math.abs(far.y - y) ? p : far);
+    const drawn = end.y > bounds.yMin + EPS && end.y < bounds.yMax - EPS;
+    return drawn && Math.abs(end.y - y) > EPS ? [{ id: 'side', a: end, b: { x: end.x, y } }] : [];
+  });
+}
+
 /** Finite geometry and axes are walls. Grid lines and the screen frame are never walls. */
-function boundarySegments(state, bounds) {
+function boundarySegments(state, bounds, { sides = false } = {}) {
   const raw = { ...state, axisGapEnabled: false }, segments = [];
   const add = id => (a, b) => {
     if (validPoint(a) && validPoint(b) && distance(a, b) > EPS) segments.push({ id, a, b, cuts: [{ t: 0, point: a }, { t: 1, point: b }] });
@@ -117,19 +137,32 @@ function boundarySegments(state, bounds) {
     return projected.t >= -EPS && projected.t <= 1 + EPS && distance(projected.point, end) < 0.02;
   });
   for (const { id, a, b } of closingSegments(state, axes)) if (!rests(id, a)) add(id)(a, b);
-  // Keep exact line/curve tangencies connected even between display mesh vertices.
-  const tangencies = buildSnapTargets(raw, bounds).crossings.filter(crossing => crossing.kind === 'tangent');
-  for (const contact of tangencies) for (const id of contact.ids) {
+  if (sides) for (const { id, a, b } of openSides(segments, axes, bounds)) add(id)(a, b);
+  // Curves are walls as short chords, which pass a hair beside what stands exactly on the curve.
+  // Join such places to the nearest chord, so that no gap is left there.
+  const byId = new Map();
+  for (const segment of segments) byId.set(segment.id, [...(byId.get(segment.id) ?? []), segment]);
+  const join = (point, id) => {
     let best;
-    for (const segment of segments.filter(segment => segment.id === id)) {
-      const projected = projection(contact.point, segment.a, segment.b);
-      if (projected.t < -EPS || projected.t > 1 + EPS) continue;
-      const error = distance(projected.point, contact.point);
-      if (error <= 0.002 && (!best || error < best.error)) best = { segment, ...projected, error };
+    for (const segment of byId.get(id) ?? []) {
+      const projected = projection(point, segment.a, segment.b), t = Math.max(0, Math.min(1, projected.t));
+      const error = distance(point, { x: segment.a.x + t * (segment.b.x - segment.a.x), y: segment.a.y + t * (segment.b.y - segment.a.y) });
+      if (error <= JOIN_REACH && (!best || error < best.error)) best = { segment, t, error };
     }
-    if (best) best.segment.cuts.push({ t: Math.max(0, Math.min(1, best.t)), point: contact.point });
-  }
+    if (best) best.segment.cuts.push({ t: best.t, point });
+  };
+  // Tangencies between display mesh vertices, and every drawn end that stops on another stroke.
+  for (const contact of buildSnapTargets(raw, bounds).crossings) if (contact.kind === 'tangent') for (const id of contact.ids) join(contact.point, id);
+  for (const { id: own, point } of drawnEnds(state, segments)) for (const id of byId.keys()) if (id !== own) join(point, id);
   return segments;
+}
+/** Where a line, a free curve, a dotted guide or a closing side stops. */
+function drawnEnds(state, segments) {
+  const ends = [], loose = new Set(['side', ...(state.points ?? []).map(point => point.id)]);
+  for (const line of state.lines) for (const point of lineEndPoints(line)) if (point) ends.push({ id: line.id, point });
+  for (const sketch of state.sketches ?? []) ends.push({ id: sketch.id, point: sketch.start }, { id: sketch.id, point: sketch.end });
+  for (const segment of segments) if (loose.has(segment.id)) ends.push({ id: segment.id, point: segment.a }, { id: segment.id, point: segment.b });
+  return ends;
 }
 
 function splitAtIntersections(segments) {
@@ -177,8 +210,8 @@ export function boundsAround({ xMin, xMax, yMin, yMax }) {
 }
 
 /** Walk bounded faces of a planar segment graph; disconnected inner loops become holes. */
-export function buildFillRegions(state, bounds) {
-  const segments = boundarySegments(state, bounds);
+export function buildFillRegions(state, bounds, options) {
+  const segments = boundarySegments(state, bounds, options);
   splitAtIntersections(segments);
   const nodes = [], buckets = new Map(), edges = new Map();
   const nodeFor = point => {
@@ -208,14 +241,14 @@ export function buildFillRegions(state, bounds) {
   const loops = [];
   for (const node of nodes) for (const start of node.outgoing) {
     if (start.visited) continue;
-    const ring = [], ids = new Set(); let edge = start;
+    const ring = [], walk = [], ids = new Set(); let edge = start;
     do {
-      edge.visited = true; ring.push(nodes[edge.a].point); for (const id of edge.ids) ids.add(id);
+      edge.visited = true; ring.push(nodes[edge.a].point); walk.push(edge.a); for (const id of edge.ids) ids.add(id);
       const outgoing = nodes[edge.b].outgoing, index = outgoing.indexOf(edge.twin);
       edge = outgoing[(index + outgoing.length - 1) % outgoing.length];
     } while (edge !== start && !edge.visited);
     const simplified = simplifyRing(ring), area = signedArea(simplified);
-    if (edge === start && area > EPS) loops.push({ ring: simplified, area, ids, probe: interiorPoint(simplified) });
+    if (edge === start && area > EPS) loops.push({ ring: simplified, walk, area, ids, probe: interiorPoint(simplified) });
   }
   const parents = loops.map((loop, index) => loops.map((parent, i) => ({ ...parent, i }))
     .filter(parent => parent.i !== index && parent.area > loop.area + EPS && pointInRing(loop.probe, parent.ring, false))
@@ -224,8 +257,41 @@ export function buildFillRegions(state, bounds) {
     const children = loops.filter((_, j) => parents[j] === i), ids = new Set(loop.ids);
     for (const child of children) for (const id of child.ids) ids.add(id);
     const region = { rings: [loop.ring, ...children.map(child => child.ring)], sourceIds: [...ids].sort() };
-    return { ...region, key: fillKey(region), area: loop.area - children.reduce((area, child) => area + child.area, 0) };
+    // The directed edges around the area, which stays on their left: what joinRegions() puts together.
+    const around = [...walkEdges(loop.walk), ...children.flatMap(child => walkEdges(child.walk).map(([a, b]) => [b, a]))];
+    return { ...region, around, nodes, key: fillKey(region), area: loop.area - children.reduce((area, child) => area + child.area, 0) };
   }).filter(region => region.area > EPS);
+}
+
+const walkEdges = walk => walk.map((a, i) => [a, walk[(i + 1) % walk.length]]);
+
+/** Several regions of one drawing as one area: the edges two of them share disappear. */
+export function joinRegions(regions) {
+  const unique = [...new Set(regions)];
+  if (unique.length < 2) return unique[0] ?? null;
+  const { nodes } = unique[0], left = new Map();
+  for (const [a, b] of unique.flatMap(region => region.around)) {
+    if (left.has(`${b}:${a}`)) left.delete(`${b}:${a}`); else left.set(`${a}:${b}`, [a, b]);
+  }
+  const from = new Map(), rings = [];
+  for (const edge of left.values()) from.set(edge[0], [...(from.get(edge[0]) ?? []), edge]);
+  const turn = (a, b, c) => { const u = sub(nodes[b].point, nodes[a].point), v = sub(nodes[c].point, nodes[b].point); return Math.atan2(cross(u, v), u.x * v.x + u.y * v.y); };
+  for (const start of left.values()) {
+    if (!from.get(start[0])?.includes(start)) continue;
+    const ring = [];
+    // Where two parts only share a corner, keep to the left and stay on this part.
+    for (let edge = start; edge;) {
+      const [a, b] = edge, next = from.get(b).filter(other => other !== edge);
+      from.set(a, from.get(a).filter(other => other !== edge));
+      ring.push(nodes[a].point);
+      edge = b === start[0] ? null : next.sort((p, q) => turn(a, b, q[1]) - turn(a, b, p[1]))[0];
+    }
+    const simplified = simplifyRing(ring);
+    if (Math.abs(signedArea(simplified)) > EPS) rings.push(simplified);
+  }
+  rings.sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)));
+  const region = { rings, sourceIds: [...new Set(unique.flatMap(region => region.sourceIds))].sort() };
+  return { ...region, key: fillKey(region), area: unique.reduce((area, region) => area + region.area, 0) };
 }
 
 export function findFillRegion(regions, point) {
