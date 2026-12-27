@@ -8,7 +8,7 @@ import { createViewport, toScreen as projectPoint, toWorld, gridStep, zoomable, 
 import { pageViewport } from './page.js';
 import { pointCoordinatesLabel, guideSegments } from './point.js';
 import { shownName } from './names.js';
-import { strokeLabelSpot, pointLabelSpot, strokePath, pathSegments } from './labels.js';
+import { placeNames, pointSpots, spreadNames, strokeSpots, strokePath, pathSegments } from './labels.js';
 import { SnapTargetCache, snapPoint } from './snap.js';
 import { LINE_END_ACTIONS, lineEndPoints } from './line-extent.js';
 import { geometryKey, independentSnapState } from './snap-context.js';
@@ -18,7 +18,7 @@ import { drawSketch } from './sketch-view.js';
 import { axisAlignedSnap } from './movement.js';
 import { selectionRectangle, objectsInRectangle } from './selection.js';
 import { snapSegmentPoint } from './segment-magnets.js';
-import { ontoPlot } from './snap-policy.js';
+import { ontoPlot, magnetUnit } from './snap-policy.js';
 import { boundsAround, buildFillRegions, fillLabelPosition } from './fill.js';
 import { fillLabelLines } from './fill-style.js';
 import { renderSnapFeedback } from './snap-feedback.js';
@@ -37,6 +37,10 @@ const DOUBLE_PRESS_MS = 450, DOUBLE_PRESS_PX = 6;
 export const DRAG_START_PX = 4;
 // The height of a line of canvas letters, in page units.
 const NAME_HEIGHT = 26;
+// A longer name is cut short on the sheet, in page units.
+const NAME_ROOM = 320;
+// How far the name of an axis may push the name of a place on it, in page units.
+const NAME_PUSH = 10;
 // The field a name is typed in (.inline-text), in window pixels: its frame around the letters, and its letters while empty ("이름").
 const NAME_FIELD = { frameX: 12, frameY: 8, empty: 30 };
 // A placed point's radius, and how far around it the pointer still finds it: less where a handle rings it.
@@ -129,18 +133,19 @@ export function mountGraph(container, store, { page = false } = {}) {
   function snapPoints() {
     return independentSnapState(currentState, drag?.object.id ?? null).points ?? [];
   }
-  function segmentOptions(event, axis = null, guide = null) {
-    return { axis, guide, previous: segmentSnap, enabled: currentState.segmentSnap, altKey: event.altKey,
+  function segmentOptions(event, axis = null, guide = null, from = null) {
+    return { axis, guide, from, previous: segmentSnap, enabled: currentState.segmentSnap, altKey: event.altKey,
       points: snapPoints(), bounds: viewport.bounds };
   }
   // A guide ({anchor, slope}) keeps the snapped point on that line, as for a line end handle.
-  function segmentPosition(point, event, axis = null, guide = null) {
-    segmentSnap = snapSegmentPoint(point, segmentTargets(), atHand().unit, segmentOptions(event, axis, guide));
+  // `from` is where the stroke that ends here began.
+  function segmentPosition(point, event, axis = null, guide = null, from = null) {
+    segmentSnap = snapSegmentPoint(point, segmentTargets(), magnetUnit(atHand()), segmentOptions(event, axis, guide, from));
     snapTarget = segmentSnap;
     return segmentSnap?.point ?? point;
   }
 
-  function snappedPosition(point, event, axis=null) {
+  function snappedPosition(point, event, axis=null, from=null) {
     const previous=snapTarget;
     snapTarget = null;
     const { bounds } = viewport;
@@ -148,7 +153,7 @@ export function mountGraph(container, store, { page = false } = {}) {
     if (currentState.lineSelected) return segmentPosition(point, event);
     const snapping = currentState.pointSnap;
     if (!snapping || event.altKey || point.x < bounds.xMin || point.x > bounds.xMax || point.y < bounds.yMin || point.y > bounds.yMax) return point;
-    snapTarget = snapPoint(point, snapCache.get(currentState, bounds, drag?.object.id ?? null), atHand().unit,{previous,axis,points:snapPoints(),bounds});
+    snapTarget = snapPoint(point, snapCache.get(currentState, bounds, drag?.object.id ?? null), magnetUnit(atHand()),{previous,axis,points:snapPoints(),bounds,from});
     return snapTarget?.point ?? point;
   }
 
@@ -400,15 +405,15 @@ export function mountGraph(container, store, { page = false } = {}) {
         element('text',{x:Math.max(8,Math.min(width-50,p.x+10)),y:Math.max(16,p.y-10),class:'point-name'},'최저점'));
       pointLayer.append(marker);
     }
-    // Names go where they cross the least: axes, strokes, dotted guides, points and the names placed before them.
+    // Names go where they cross the least: axes, strokes, dotted guides, points, texts and one another.
+    appendTexts(toScreen, selectedIds);
     const guides = appendGuides(pointLayer, toScreen, selectedIds);
-    const obstacles = { segments: [...strokes.flatMap(stroke => pathSegments(stroke.path)), ...guides, ...axisLines()], boxes: [...svg.querySelectorAll('.axis-name, .guide-name')].map(node => { const { x, y, width: w, height: h } = node.getBBox(); return { xMin: x, xMax: x + w, yMin: y, yMax: y + h }; }) };
+    const obstacles = { strokes: strokes.map(stroke => pathSegments(stroke.path)), segments: [...guides, ...axisLines()], boxes: [...svg.querySelectorAll('.axis-name, .guide-name, .sheet-text')].map(boxOf), dots: [] };
     for (const point of currentState.points) {
       const { x, y } = toScreen(point.anchor);
-      if (x >= plot.left && x <= plot.right && y >= plot.top && y <= plot.bottom) obstacles.boxes.push({ xMin: x - 7, xMax: x + 7, yMin: y - 7, yMax: y + 7 });
+      if (x >= plot.left && x <= plot.right && y >= plot.top && y <= plot.bottom) { obstacles.boxes.push({ xMin: x - 7, xMax: x + 7, yMin: y - 7, yMax: y + 7 }); obstacles.dots.push({ x, y }); }
     }
-    nameSpots.clear();
-    for (const { object, path } of strokes) appendName(shapes, object, size => strokeLabelSpot(path, size, viewport, obstacles), obstacles);
+    const names = strokes.map(({ object, path }, of) => ({ ...appendName(shapes, object, size => strokeSpots(path, size)), of })), coordinates = [];
     for (const point of currentState.points) {
       const { x, y } = toScreen(point.anchor);
       if (x < plot.left || x > plot.right || y < plot.top || y > plot.bottom) continue;
@@ -420,8 +425,8 @@ export function mountGraph(container, store, { page = false } = {}) {
       const hit = element('circle', { cx: x, cy: y, r: POINT_RADIUS + POINT_REACH * hand, class: 'point-hit', 'data-id': point.id, 'data-action': 'move', tabindex: 0, role: 'button', 'aria-label': `${point.name || '점'} 이동`, 'aria-pressed': selected });
       group.append(hit);
       pointLayer.append(group);
-      const label = appendName(group, point, size => pointLabelSpot({ x, y }, size, viewport, obstacles), obstacles), name = Boolean(label);
-      if (point.showCoordinates) {
+      const { label: name } = names[names.push(appendName(group, point, size => pointSpots({ x, y }, size), { x, y })) - 1];
+      if (point.showCoordinates) coordinates.push(() => {
         const spot = nameSpots.get(point.id);
         const label = element('text', { x: x + 12, y: name ? spot.box.yMax + 12 : Math.max(16, y - 12), class: 'point-name point-coordinates', 'data-point-coordinates': point.id }, pointCoordinatesLabel(point.anchor, currentState.quadrantMode, currentState));
         label.append(element('title', {}, `(${point.anchor.x}, ${point.anchor.y})`));
@@ -430,14 +435,15 @@ export function mountGraph(container, store, { page = false } = {}) {
         if (length > width - 16) { label.setAttribute('textLength', width - 16); label.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
         label.setAttribute('x', Math.max(8, Math.min(width - Math.min(length, width - 16) - 8, name ? spot.box.xMin : x + 12)));
         label.setAttribute('y', Math.min(height - 8, Number(label.getAttribute('y'))));
-      }
+      });
     }
-    appendTexts(toScreen, selectedIds);
+    settleNames(names, obstacles);
+    for (const write of coordinates) write();
     svg.append(element('g', { class: 'operation-preview', 'pointer-events': 'none', 'aria-hidden': 'true' }));
     const fillLabels = element('g', { class: 'fill-label-layer', 'pointer-events': 'none', 'clip-path': `url(#${clipId})` });
     const edges = ({ xMin, xMax, yMin, yMax }) => pathSegments([{ x: xMin, y: yMin }, { x: xMax, y: yMin }, { x: xMax, y: yMax }, { x: xMin, y: yMax }, { x: xMin, y: yMin }]);
     let around = null;
-    fillObstacles = () => around ??= [...obstacles.segments, ...obstacles.boxes.flatMap(edges)].map(pair => pair.map(point => toWorld(point, viewport)));
+    fillObstacles = () => around ??= [...obstacles.strokes.flat(), ...obstacles.segments, ...obstacles.boxes.flatMap(edges)].map(pair => pair.map(point => toWorld(point, viewport)));
     for (const fill of currentState.fills ?? []) appendFillLabel(fillLabels, fill, fill.id);
     svg.append(fillLabels);
     svg.append(element('g', { class: 'snap-feedback-layer', 'pointer-events': 'none' }));
@@ -480,26 +486,35 @@ export function mountGraph(container, store, { page = false } = {}) {
     probe.remove();
     return width;
   }
-  /** The name of a stroke or point at the spot `placed` finds for its size; null when it shows none. */
-  function appendName(layer, object, placed, obstacles) {
+  /** The name of a stroke or point, not yet in its place: { object, label, size, spots, at }; no label when it shows none. */
+  function appendName(layer, object, spotsFor, at) {
     const name = shownName(object.name);
     if (!name || object.id === namingId) {
       // The field over a name being typed, or the one that would open, is kept off the strokes like a name.
-      const spot = placed({ width: Math.max(NAME_FIELD.empty / sheetScale, nameWidth(name)) + NAME_FIELD.frameX / sheetScale, height: NAME_HEIGHT + NAME_FIELD.frameY / sheetScale });
-      nameSpots.set(object.id, spot);
-      if (spot && object.id === namingId) obstacles.boxes.push(spot.box);
-      return null;
+      const size = { width: Math.max(NAME_FIELD.empty / sheetScale, nameWidth(name)) + NAME_FIELD.frameX / sheetScale, height: NAME_HEIGHT + NAME_FIELD.frameY / sheetScale };
+      return { object, label: null, size, spots: spotsFor(size), at };
     }
     const label = nameNode(object.id, name, { 'text-anchor': 'middle', style: `--line-color:${object.color}` });
     layer.append(label);
     let short = name;
-    while (label.getComputedTextLength() > 240 && short.length > 1) { short = short.slice(0, -1); label.textContent = `${short}…`; }
-    const spot = placed({ width: label.getComputedTextLength(), height: NAME_HEIGHT });
-    if (!spot) { label.remove(); return null; }
-    label.setAttribute('x', spot.x); label.setAttribute('y', spot.y + 7);
-    nameSpots.set(object.id, spot); obstacles.boxes.push(spot.box);
-    return label;
+    while (label.getComputedTextLength() > NAME_ROOM && short.length > 1) { short = short.slice(0, -1); label.textContent = `${short}…`; }
+    const size = { width: label.getComputedTextLength(), height: NAME_HEIGHT };
+    return { object, label, size, spots: spotsFor(size), at };
   }
+  /** Put all names of the sheet in their places together, then find where the field of a nameless shape would open. */
+  function settleNames(names, obstacles) {
+    nameSpots.clear();
+    for (const { label } of names.filter(name => !name.spots)) label?.remove();
+    const placed = names.filter(name => name.spots), seen = placed.filter(name => name.label || name.object.id === namingId);
+    for (const [index, spot] of placeNames(seen, viewport, obstacles).entries()) {
+      const { object, label } = seen[index];
+      label?.setAttribute('x', spot.x); label?.setAttribute('y', spot.y + 7);
+      nameSpots.set(object.id, spot); obstacles.boxes.push(spot.box);
+    }
+    for (const name of placed) if (!seen.includes(name)) nameSpots.set(name.object.id, placeNames([name], viewport, obstacles)[0]);
+  }
+  /** The room of a text on the page. */
+  function boxOf(node) { const { x, y, width: w, height: h } = node.getBBox(); return { xMin: x, xMax: x + w, yMin: y, yMax: y + h }; }
   /** Both axes of every graph on the page, as segments a name keeps off. */
   function axisLines() {
     return [...svg.querySelectorAll('.graph-axes line')].map(line => [{ x: Number(line.getAttribute('x1')), y: Number(line.getAttribute('y1')) }, { x: Number(line.getAttribute('x2')), y: Number(line.getAttribute('y2')) }]);
@@ -523,7 +538,50 @@ export function mountGraph(container, store, { page = false } = {}) {
       }
       layer.append(group);
     }
+    settleGuideNames([...layer.querySelectorAll('.guide-name')]);
     return segments;
+  }
+  /** Names on the axes keep off each other and off the names of the axes. */
+  function settleGuideNames(nodes) {
+    // One that would leave the paper beside its axis stands on the inner side, above its dotted line.
+    for (const node of nodes) {
+      const { xMin, xMax } = boxOf(node), out = xMin < 4 ? 1 : xMax > viewport.width - 4 ? -1 : 0;
+      if (!out || node.getAttribute('text-anchor') === 'middle') continue;
+      node.setAttribute('x', Number(node.getAttribute('x')) + 20 * out); node.setAttribute('y', Number(node.getAttribute('y')) - 13);
+      node.setAttribute('text-anchor', out === 1 ? 'start' : 'end');
+    }
+    const rows = new Map();
+    for (const node of nodes) {
+      const across = node.getAttribute('text-anchor') === 'middle', key = `${across} ${Math.round(node.getAttribute(across ? 'y' : 'x'))}`;
+      rows.set(key, [...rows.get(key) ?? [], node]);
+    }
+    for (const [key, row] of rows) {
+      const across = key.startsWith('true'), [min, max, low, high] = across ? ['xMin', 'xMax', 'yMin', 'yMax'] : ['yMin', 'yMax', 'xMin', 'xMax'], boxes = row.map(boxOf);
+      // The same name twice in one place is one name.
+      const items = [], of = boxes.map((box, index) => {
+        const at = (box[min] + box[max]) / 2, same = items.findIndex(item => item.text === row[index].textContent && Math.abs(item.at - at) < 4);
+        return same < 0 ? items.push({ at, size: (box[max] - box[min]) * (across ? 1 : 0.7), text: row[index].textContent }) - 1 : same;
+      });
+      const reach = [Math.min(...boxes.map(box => box[low])), Math.max(...boxes.map(box => box[high]))];
+      const near = () => [...svg.querySelectorAll('.axis-name')].filter(node => { const box = boxOf(node); return box[low] < reach[1] - 4 && box[high] > reach[0] + 4; });
+      let axis = near();
+      const spread = () => spreadNames(items, axis.map(node => { const box = boxOf(node), trim = across ? 0 : (box.yMax - box.yMin) * 0.15; return { min: box[min] + trim, max: box[max] - trim }; }));
+      let middles = spread();
+      // A name belongs under its place. Where the name of an axis would push it off, the axis name goes a line farther; where it cannot, they overlap.
+      const free = spreadNames(items), pushed = limit => across && middles.some((middle, index) => Math.abs(middle - free[index]) > limit);
+      if (pushed(NAME_PUSH)) {
+        const others = [...svg.querySelectorAll('.axis-name, .sheet-text')];
+        axis = axis.filter(node => {
+          const box = boxOf(node), upright = node.dataset.axisName?.endsWith('.y'), down = viewport.yDirection * (upright ? reach[1] - box.yMin - 1 : box.yMax - box.yMin - 1), yMin = box.yMin + down, yMax = box.yMax + down;
+          const taken = others.some(other => { const at = boxOf(other), slack = other.classList.contains('axis-name') ? 8 : 2; return other !== node && at.xMin < box.xMax && at.xMax > box.xMin && at.yMin < yMax - slack && at.yMax > yMin + slack; });
+          if (items.every((item, index) => free[index] + item.size / 2 + 5 < box.xMin || free[index] - item.size / 2 - 5 > box.xMax)) return true;
+          if (taken || yMax > viewport.height || yMin < 0) return true;
+          node.setAttribute('y', Number(node.getAttribute('y')) + down); return false;
+        });
+        middles = spread(); if (pushed(NAME_PUSH * 2)) middles = free;
+      }
+      row.forEach((node, index) => node.setAttribute(across ? 'x' : 'y', Number(node.getAttribute(across ? 'x' : 'y')) + middles[of[index]] - items[of[index]].at));
+    }
   }
   const TEXT_HEIGHT = { small: 22, normal: 28, large: 38 };
   function appendTexts(toScreen, selectedIds) {
@@ -582,7 +640,7 @@ export function mountGraph(container, store, { page = false } = {}) {
     get state() { return currentState; }, get viewport() { return viewport; }, get pointer() { return pointer; },
     get snapTarget() { return snapTarget; }, get segmentSnap() { return segmentSnap; }, store, clipId,
     setSegmentSnap(value) { segmentSnap = value; },
-    get handUnit() { return atHand().unit; },
+    get handUnit() { return atHand().unit; }, get magnetUnit() { return magnetUnit(atHand()); },
     worldPoint: event => ontoPlot(worldPoint(event), atHand()), snappedPosition: (...args) => snappedPosition(...args), snapTargets: () => segmentTargets(), segmentPosition: (...args) => segmentPosition(...args),
     inside: point => point.x >= viewport.bounds.xMin && point.x <= viewport.bounds.xMax && point.y >= viewport.bounds.yMin && point.y <= viewport.bounds.yMax,
     capturePointer: id => svg.setPointerCapture(id),

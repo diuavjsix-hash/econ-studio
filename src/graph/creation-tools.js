@@ -89,7 +89,7 @@ export class TwoPointCreation extends CreationTool {
     const lock = mode === 'free' && event.shiftKey ? directionLock(anchor, clamped, event.altKey ? [] : session.draft?.tangents ?? []) : null;
     if (lock?.direction) {
       const { direction } = lock, slope = Math.abs(direction.x) < 1e-12 ? null : direction.y / direction.x;
-      const end = ctx.segmentPosition(alongDirection(anchor, clamped, direction, bounds), event, null, { anchor, slope });
+      const end = ctx.segmentPosition(alongDirection(anchor, clamped, direction, bounds), event, null, { anchor, slope }, anchor);
       session.draft.lock = { point: { ...anchor }, kind: 'tangent', label: '접선 맞춤', ids: lock.ids, key: `shift-tangent:${lock.ids.join(',')}` };
       return end;
     }
@@ -97,7 +97,7 @@ export class TwoPointCreation extends CreationTool {
     const axis = mode === 'horizontal' ? 'x' : mode === 'vertical' ? 'y' : lock?.axis ?? null;
     // The Shift axis lock shows like the tangent lock: marker at the start, no highlighted shape.
     if (lock?.axis) session.draft.lock = { point: { ...anchor }, kind: 'direction', label: lock.axis === 'x' ? '수평 맞춤' : '수직 맞춤', ids: [], key: `shift-axis:${lock.axis}` };
-    return ctx.segmentPosition(constrained, event, axis);
+    return ctx.segmentPosition(constrained, event, axis, null, anchor);
   }
   /**
    * Tangents at a snapped first point of every curve through it. The snap names only one
@@ -196,7 +196,7 @@ export class SketchCreation extends CreationTool {
   createSession() { return { clicks: [], hover: null, notice: '', lastPress: null, press: null, dragTo: null }; }
   reset(session) { session.clicks = []; session.hover = null; session.notice = ''; session.lastPress = null; session.press = null; session.dragTo = null; }
   tangentTarget(point, event, ctx, session) {
-    return snapSketchTangent(point, ctx.state, ctx.viewport.bounds, ctx.handUnit ?? ctx.viewport.unit, { previous: session.hover?.target,
+    return snapSketchTangent(point, ctx.state, ctx.viewport.bounds, ctx.magnetUnit ?? ctx.viewport.unit, { previous: session.hover?.target,
       altKey: event.altKey, enabled: ctx.state.pointSnap, directId: event.target?.closest?.('[data-id]')?.dataset.id });
   }
   /**
@@ -278,7 +278,7 @@ export class SketchCreation extends CreationTool {
     const raw = ctx.worldPoint(event), { press } = session;
     if (press?.id === event.pointerId && event.buttons & 1 && (session.dragTo || Math.hypot(event.clientX - press.x, event.clientY - press.y) >= SKETCH_DRAG_PX)) {
       const { bounds } = ctx.viewport, within = { x: Math.max(bounds.xMin, Math.min(bounds.xMax, raw.x)), y: Math.max(bounds.yMin, Math.min(bounds.yMax, raw.y)) };
-      session.dragTo = { point: ctx.snappedPosition(within, event), snap: ctx.snapTarget }; session.hover = null;
+      session.dragTo = { point: ctx.snappedPosition(within, event, null, session.clicks[0].plain), snap: ctx.snapTarget }; session.hover = null;
       ctx.redraw(this); ctx.updateSnapFeedback(session.dragTo.point);
       return true;
     }

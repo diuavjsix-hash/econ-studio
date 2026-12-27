@@ -1,4 +1,4 @@
-import { guidedSnapCandidates, pointSnapCandidates } from './snap.js';
+import { guidedSnapCandidates, pointSnapCandidates, endCandidates } from './snap.js';
 import { translateRuler } from './ruler.js';
 import { SNAP_CAPTURE_PX, SNAP_RELEASE_PX, chooseSnapCandidate } from './snap-policy.js';
 
@@ -6,18 +6,18 @@ export const SEGMENT_CAPTURE_PX = SNAP_CAPTURE_PX;
 export const SEGMENT_RELEASE_PX = SNAP_RELEASE_PX;
 const visible = (point, bounds) => !bounds || (point.x >= bounds.xMin && point.x <= bounds.xMax && point.y >= bounds.yMin && point.y <= bounds.yMax);
 
-function candidates(point, targets, unit, { axis = null, guide = null, points = [], bounds } = {}) {
+function candidates(point, targets, unit, { axis = null, guide = null, points = [], bounds, from = null } = {}) {
   if (!guide && !visible(point, bounds)) return [];
   const result = [...guidedSnapCandidates(point, targets, unit, axis, SEGMENT_RELEASE_PX, guide),
     ...pointSnapCandidates(point, points, unit, { axis, guide, bounds, radius: SEGMENT_RELEASE_PX })];
-  return result.filter(candidate => visible(candidate.point, bounds));
+  return endCandidates(result.filter(candidate => visible(candidate.point, bounds)), point, from, targets);
 }
 
 function choose(candidates, previous) {
   return chooseSnapCandidate(candidates,previous);
 }
 
-/** Drawing and endpoint editing share exact axis intersections and sticky targets. */
+/** Drawing and endpoint editing share exact axis intersections and sticky targets. `from` is the other end, if there is one. */
 export function snapSegmentPoint(point, targets, unit, options = {}) {
   if (options.altKey || options.enabled === false) return null;
   return choose(candidates(point, targets, unit, options), options.previous);

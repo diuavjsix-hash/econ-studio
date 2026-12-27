@@ -160,6 +160,8 @@
 .graph-grid path { stroke: var(--canvas-grid); stroke-width: 1; }
 .graph-axes { stroke: var(--canvas-axis); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 /* Canvas names are set like a textbook figure: serif, true italic for Latin, upright Hangul (no synthetic slant). */
+/* A thin halo keeps the letters readable where a line has to pass under them. */
+.axis-name, .shape-name, .guide-name { stroke: var(--canvas-halo); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
 .axis-name, .shape-name { fill: var(--canvas-label); font: italic var(--weight-regular) var(--text-name) var(--font-math); font-synthesis: none; }
 /* Names take the color of their shape and drag it along. */
 .shape-name { fill: var(--line-color, var(--canvas-label)); }

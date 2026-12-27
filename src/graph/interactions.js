@@ -12,7 +12,7 @@ import { independentSnapState } from './snap-context.js';
 import { descendantsOf } from '../objects.js';
 import { OBJECT_TYPES } from '../models/object-types.js';
 import { coordinateOrigins } from './axes.js';
-import { chooseSnapCandidate, SNAP_RELEASE_PX } from './snap-policy.js';
+import { chooseSnapCandidate, magnetUnit, SNAP_RELEASE_PX } from './snap-policy.js';
 import { contactTangentsAt, slopeOfDirection } from './curve-contacts.js';
 import { LINE_END_ACTIONS, isTrimmed, lineEndPoints, lineFromPoints, lineKindOf, lineParameter, rebasedExtent, rotatedExtent, visibleLineEnds } from './line-extent.js';
 
@@ -57,7 +57,7 @@ export class StrokeInteraction extends MovableInteraction {
   get marginPixels() { return 24; }
   magnet() { throw new TypeError('A stroke interaction must implement magnet()'); }
   snap(object, anchor, axis, point, event, ctx) {
-    const tangentSnap = this.magnet({ ...object, anchor }, ctx.state, ctx.viewport.bounds, ctx.viewport.unit,
+    const tangentSnap = this.magnet({ ...object, anchor }, ctx.state, ctx.viewport.bounds, magnetUnit(ctx.viewport),
       { previous: ctx.tangentSnap, reference: point, altKey: event.altKey, axis, targets: ctx.snapTargets?.() });
     return { patch: { anchor: tangentSnap?.anchor ?? anchor }, tangentSnap };
   }
@@ -75,7 +75,7 @@ export class LineInteraction extends StrokeInteraction {
   magnet(...args) { return snapMovingLine(...args); }
   // A segment or ray also offers its drawn ends to the shared targets.
   snap(object, anchor, axis, point, event, ctx) {
-    const tangentSnap = snapMovingLine({ ...object, anchor }, ctx.state, ctx.viewport.bounds, ctx.viewport.unit,
+    const tangentSnap = snapMovingLine({ ...object, anchor }, ctx.state, ctx.viewport.bounds, magnetUnit(ctx.viewport),
       { previous: ctx.tangentSnap, reference: point, altKey: event.altKey, axis, targets: isTrimmed(object) ? ctx.snapTargets?.() : null });
     return { patch: { anchor: tangentSnap?.anchor ?? anchor }, tangentSnap };
   }
@@ -102,7 +102,7 @@ export class LineInteraction extends StrokeInteraction {
   dragFreeEnd(object, index, point, event, ctx) {
     const { bounds, unit } = ctx.viewport, fixed = lineEndPoints(object)[1 - index];
     const inside = { x: Math.max(bounds.xMin, Math.min(bounds.xMax, point.x)), y: Math.max(bounds.yMin, Math.min(bounds.yMax, point.y)) };
-    const target = event.altKey ? null : snapSegmentPoint(inside, ctx.snapTargets(), unit, { points: ctx.state.points, bounds, previous: ctx.tangentSnap });
+    const target = event.altKey ? null : snapSegmentPoint(inside, ctx.snapTargets(), magnetUnit(ctx.viewport), { from: fixed, points: ctx.state.points, bounds, previous: ctx.tangentSnap });
     const end = target?.point ?? inside;
     if (distance(fixed, end) * unit < LINE_MIN_PX) return { tangentSnap: null };
     const { anchor, slope, extent } = lineFromPoints(fixed, end, 'segment');
@@ -119,7 +119,7 @@ export class LineInteraction extends StrokeInteraction {
     const extent = [...(object.extent ?? [null, null])];
     if (!ends || extent[index] === null) return { tangentSnap: null };
     const raw = Math.max(ends.edge[0], Math.min(ends.edge[1], lineParameter(object, point))), [low, high] = ends.edge;
-    const target = event.altKey ? null : snapSegmentPoint(point, ctx.snapTargets(), unit, { guide: object, points: ctx.state.points, bounds, previous: ctx.tangentSnap });
+    const target = event.altKey ? null : snapSegmentPoint(point, ctx.snapTargets(), magnetUnit(ctx.viewport), { guide: object, from: lineEndPoints(object)[1 - index], points: ctx.state.points, bounds, previous: ctx.tangentSnap });
     let t = target ? lineParameter(object, target.point) : raw;
     const other = extent[1 - index] ?? (index === 1 ? low : high), minimum = LINE_MIN_PX / unit;
     t = index === 1 ? Math.max(t, other + minimum) : Math.min(t, other - minimum);
@@ -128,7 +128,7 @@ export class LineInteraction extends StrokeInteraction {
   }
   /** Rotation magnets: Edgeworth origins, and the common tangent of a contact at the pivot. */
   rotationCandidates(object, point, ctx) {
-    const { unit, bounds } = ctx.viewport, candidates = [];
+    const { bounds } = ctx.viewport, unit = magnetUnit(ctx.viewport), candidates = [];
     if (ctx.state.quadrantMode === 'edgeworth') {
       const origins = coordinateOrigins(ctx.state, bounds), direction = directionOf(object.slope);
       for (const origin of origins) {
@@ -213,7 +213,7 @@ export class SketchInteraction extends MovableInteraction {
       const moved = dragTranslation(curve.anchor, start, point, event.shiftKey);
       if (curve.binding) return { patch: { anchor: this.lockedAnchor(curve, moved.anchor, moved.axis, ctx.state), translate: true }, tangentSnap: null };
       const raw = { ...curve, ...translatedSketch(curve, { x: moved.anchor.x - curve.anchor.x, y: moved.anchor.y - curve.anchor.y }) };
-      const tangentSnap = snapMovingCurve(raw, ctx.state, ctx.viewport.bounds, ctx.viewport.unit,
+      const tangentSnap = snapMovingCurve(raw, ctx.state, ctx.viewport.bounds, magnetUnit(ctx.viewport),
         { previous: ctx.tangentSnap, reference: point, altKey: event.altKey, axis: moved.axis, targets: ctx.snapTargets?.() });
       const anchor = tangentSnap?.anchor ?? moved.anchor;
       return { patch: { ...translatedSketch(curve, { x: anchor.x - curve.anchor.x, y: anchor.y - curve.anchor.y }), translate: true }, tangentSnap };
@@ -284,10 +284,10 @@ export class GroupInteraction extends ShapeInteraction {
   /** The members as they were when the drag began; every move starts again from them. */
   dragSnapshot(object, ctx) { return { members: structuredClone(descendantsOf(ctx.state, object.id)) }; }
   drag(object, action, start, point, event, ctx) {
-    const members = object.members ?? [], { bounds, unit } = ctx.viewport;
+    const members = object.members ?? [], { bounds } = ctx.viewport;
     const moved = dragTranslation({ x: 0, y: 0 }, start, point, event.shiftKey), offset = moved.anchor;
     const ends = setEnds(members), moved_ = ends.map(end => offsetPoint(end.point, offset));
-    const hit = ends.length && ctx.snapTargets ? snapMovingEnds(moved_, ctx.snapTargets(), unit,
+    const hit = ends.length && ctx.snapTargets ? snapMovingEnds(moved_, ctx.snapTargets(), magnetUnit(ctx.viewport),
       { altKey: event.altKey, axis: moved.axis, bounds, previous: ctx.tangentSnap, points: independentSnapState(ctx.state, object.id).points }) : null;
     // The member and part that landed, so the link is recorded on that shape.
     const landed = hit && { ...hit, owner: ends[hit.endIndex].owner, ownerRole: ends[hit.endIndex].role };

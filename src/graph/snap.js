@@ -509,6 +509,22 @@ export function pointSnapCandidates(point, points, unit, { axis = null, guide = 
   return result;
 }
 
-export function snapPoint(point, targets, unit, { previous=null, axis=null, points=[], bounds=null }={}) {
-  return chooseSnapCandidate([...guidedSnapCandidates(point,targets,unit,axis), ...pointSnapCandidates(point,points,unit,{axis,bounds})],previous);
+/** How far off a stroke, as a part of the length drawn so far, the pointer still follows it (about 15 degrees). */
+const FOLLOWING = 0.27;
+/**
+ * The candidates for the far end of a stroke that began at `from`. Nothing can end where it began, and the
+ * strokes `from` lies on hold the end only while the pointer goes along them: a short side of a slope
+ * triangle leaves its line at once, and a part of a budget line can still be drawn on it.
+ */
+export function endCandidates(candidates, point, from, targets) {
+  if (!from) return candidates;
+  const begun = new Set(guidedSnapCandidates(from, targets, 1, null, 1e-6).filter(({ kind }) => kind === 'shape').flatMap(({ ids }) => ids));
+  return candidates.filter(({ point: target, kind, ids }) => {
+    const length = distance(from, target);
+    return length > 1e-6 && !(kind === 'shape' && begun.has(ids[0]) && distance(point, target) > FOLLOWING * length);
+  });
+}
+
+export function snapPoint(point, targets, unit, { previous=null, axis=null, points=[], bounds=null, from=null }={}) {
+  return chooseSnapCandidate(endCandidates([...guidedSnapCandidates(point,targets,unit,axis), ...pointSnapCandidates(point,points,unit,{axis,bounds})],point,from,targets),previous);
 }

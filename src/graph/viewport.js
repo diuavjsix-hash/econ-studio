@@ -95,6 +95,11 @@ export function gridStep(unit) {
   return 1;
 }
 
+/**
+ * How far magnets reach on a sheet of several graphs, as a part of their usual distance. Each graph there is
+ * a half or a third of the page, so the usual distance would take ends that stand well apart in it.
+ */
+export const SHEET_REACH = 2 / 3;
 const EVEN_INSETS = Object.freeze({ left: 36, right: 36, top: 36, bottom: 36 });
 /** `insets` is the room kept free around the plot; a page has more of it where names stand (graph/page.js). */
 export function createViewport(width, height, mode, { flipX = false, flipY = false, boxSize = { width: 10, height: 8 }, zoom = 1, pan, lowerHeight, leftWidth, insets = EVEN_INSETS } = {}) {
@@ -112,7 +117,7 @@ export function createViewport(width, height, mode, { flipX = false, flipY = fal
       columns > 1 ? (plot.right - plot.left) / (columns * across) : Infinity));
     const below = (rows.length - 1) * depth * unit;
     const xDirection = flipX ? -1 : 1, yDirection = flipY ? -1 : 1;
-    return { width, height, unit, plot, xDirection, yDirection, cx: flipX ? plot.right : plot.left, cy: flipY ? plot.top + below : plot.bottom - below,
+    return { width, height, unit, magnetReach: SHEET_REACH, plot, xDirection, yDirection, cx: flipX ? plot.right : plot.left, cy: flipY ? plot.top + below : plot.bottom - below,
       bounds: { xMin: 0, xMax: (plot.right - plot.left) / unit, yMin: rows.length > 1 ? -(rows.length - 1) * depth : 0, yMax: (plot.bottom - plot.top - below) / unit } };
   }
   if (mode==='edgeworth') {

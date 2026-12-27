@@ -2,6 +2,11 @@
 export const SNAP_CAPTURE_PX = 16;
 export const SNAP_RELEASE_PX = 24;
 /**
+ * The unit magnets measure with. `magnetReach` (SHEET_REACH in viewport.js) shortens the distances on a sheet
+ * of several graphs; a graph of its own has none and keeps them whole.
+ */
+export const magnetUnit = ({ unit, magnetReach = 1 }) => unit / magnetReach;
+/**
  * Where a drawing tool's pointer counts: just outside the plot is its edge, so a shape can start on an
  * axis that is also the end of the plot. Farther out stays outside.
  */
