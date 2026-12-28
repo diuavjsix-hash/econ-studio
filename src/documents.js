@@ -12,6 +12,7 @@ import { selectedIdsOf } from './objects.js';
 import { openingView } from './graph/opening-view.js';
 import { drawingPicture } from './drawing-picture.js';
 import { withJosa } from './josa.js';
+import { mountAiDialog } from './ai/dialog.js';
 
 const SAVE_DELAY = 300;
 export const UNTITLED = '제목 없는 그림';
@@ -68,6 +69,8 @@ export function mountDocuments(root, store) {
     catch { show(library.newId()); toast('이 그림을 읽을 수 없습니다.', { tone: 'warn' }); return false; }
   }
   const create = () => { save(); show(library.newId()); };
+  /** A drawing from outside becomes one of this browser's own at once. */
+  const receive = document => { save(); show(library.newId(), document); saved = ''; save(); };
 
   async function openFile(file) {
     if (!file) return;
@@ -76,9 +79,7 @@ export function mountDocuments(root, store) {
       // A file without its own name is known by its file name.
       const [diagram] = document.diagrams;
       if (!givenName(diagram.name)) diagram.name = file.name.replace(/\.json$/i, '').slice(0, 80);
-      save();
-      show(library.newId(), document);
-      saved = ''; save();
+      receive(document);
       if (skipped) toast(`읽을 수 없는 도형 ${skipped}개를 빼고 열었습니다.`, { tone: 'warn' });
     } catch (error) {
       toast(error instanceof ImportError ? error.message : '파일을 열지 못했습니다.', { tone: 'warn' });
@@ -110,6 +111,7 @@ export function mountDocuments(root, store) {
   const COMMANDS = {
     new: create,
     open: () => picker.click(),
+    ai: mountAiDialog(root, { draw: receive, toast }),
     save: () => { if (save()) toast('이 브라우저에 저장되어 있습니다.'); },
     download: () => download(new Blob([exportJson(store.getState())], { type: 'application/json' }), 'json'),
     png: () => exportImage(pngImage, 'png'),

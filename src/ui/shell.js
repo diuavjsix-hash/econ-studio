@@ -43,7 +43,7 @@ const documentBar = () => `
         ${button({ id: 'export-toggle', label: '내보내기', variant: 'primary', opens: 'export-menu' })}
       </div>
       <div id="file-menu" class="menu file-menu" popover="auto" aria-label="그림 메뉴">
-        ${menuItems([{ command: 'new', label: '새 그림' }, { command: 'open', label: '파일 열기…', keys: commandKey('open') }, { command: 'download', label: '파일로 저장' }, 'separator'])}
+        ${menuItems([{ command: 'new', label: '새 그림' }, { command: 'open', label: '파일 열기…', keys: commandKey('open') }, { command: 'ai', label: 'AI로 그리기…' }, { command: 'download', label: '파일로 저장' }, 'separator'])}
         <h2 class="section-title menu-title">이 브라우저의 그림</h2>
         <div id="drawing-list" class="drawing-list"></div>
       </div>
@@ -255,6 +255,12 @@ const dialogs = () => `
     <div class="dialog-heading"><h2 id="json-title">JSON</h2>${iconButton({ id: 'close-json', icon: icon('close'), label: 'JSON 닫기' })}</div>
     <textarea id="json-output" class="code-output" aria-label="JSON 출력" readonly spellcheck="false"></textarea>
     <div class="dialog-footer"><span class="footer-spacer"></span>${button({ id: 'copy-json', label: '복사', variant: 'primary' })}</div>
+  </dialog>
+  <dialog id="ai-dialog" class="dialog json-dialog" aria-labelledby="ai-title">
+    <div class="dialog-heading"><h2 id="ai-title">AI로 그리기</h2>${iconButton({ id: 'close-ai', icon: icon('close'), label: 'AI로 그리기 닫기' })}</div>
+    <textarea id="ai-answer" class="code-output" aria-label="AI의 답" placeholder="설명문을 AI에게 보내고, 받은 답을 여기에 붙여 넣으세요." spellcheck="false"></textarea>
+    ${hint('', { id: 'ai-problem', live: true })}
+    <div class="dialog-footer">${button({ id: 'copy-ai-guide', label: '설명문 복사' })}<span class="footer-spacer"></span>${button({ id: 'draw-ai-answer', label: '그리기', variant: 'primary' })}</div>
   </dialog>`;
 
 /** Tools along the top, the sheet of paper in the middle, settings on the right. */
