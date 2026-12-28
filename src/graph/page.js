@@ -1,5 +1,5 @@
 // The sheet of paper. Every drawing is laid out on one page of a fixed size and the window only
-// scales it, so the same drawing looks the same on any screen and in an exported picture.
+// scales it, so the same drawing looks the same on any screen.
 import { createViewport } from './viewport.js';
 
 export const PAGE = Object.freeze({ width: 880, height: 640 });
@@ -10,7 +10,7 @@ const insetsOf = mode => ['upper', 'face', 'all'].includes(mode) ? EVEN : ROOM;
 
 /**
  * How large the paper itself is shown: 1 fits it in the window. Everything on it grows alike, as in any
- * page editor, and neither the drawing nor an exported picture changes.
+ * page editor, and the drawing itself does not change.
  */
 export const PAPER_ZOOM_MIN = 0.25, PAPER_ZOOM_MAX = 4;
 export const PAPER_ZOOM_STEPS = Object.freeze([PAPER_ZOOM_MIN, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3, PAPER_ZOOM_MAX]);
