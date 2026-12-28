@@ -3,7 +3,6 @@ import { CURVE_FAMILIES, curveFamilyOf, linearAxisOf } from '../models/curve-fam
 // Compatibility facade: every caller uses the same registered class implementation.
 export const INDIFFERENCE_FAMILIES = Object.freeze(Object.fromEntries(Object.entries(CURVE_FAMILIES).map(([id, family]) => [id, family.metadata])));
 export const isIndifference = curve => Boolean(curveFamilyOf(curve));
-export const radialIndifference = c => curveFamilyOf(c)?.radial ?? false;
 export const linearAxis = linearAxisOf;
 export const indifferenceMovement = c => curveFamilyOf(c).movement(c);
 export const indifferenceMoveDistance = (c, anchor) => curveFamilyOf(c).moveDistance(c, anchor);

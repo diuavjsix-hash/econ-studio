@@ -40,15 +40,13 @@ const documentBar = () => `
       </div>${toolbar()}
       <div class="top-bar-output">
         ${button({ id: 'graph-settings-action', label: '1사분면', labelId: 'format-name', icon: icon('axes'), variant: 'ghost', title: '그래프 종류와 축', popup: 'dialog' })}
-        ${button({ id: 'export-toggle', label: '내보내기', variant: 'primary', opens: 'export-menu' })}
+        ${button({ id: 'draw-with-ai', label: 'AI로 그리기', size: 'lg', popup: 'dialog' })}
+        ${button({ id: 'export-json', label: 'JSON으로 내보내기', variant: 'primary', size: 'lg', popup: 'dialog' })}
       </div>
       <div id="file-menu" class="menu file-menu" popover="auto" aria-label="그림 메뉴">
-        ${menuItems([{ command: 'new', label: '새 그림' }, { command: 'open', label: '파일 열기…', keys: commandKey('open') }, { command: 'ai', label: 'AI로 그리기…' }, { command: 'download', label: '파일로 저장' }, 'separator'])}
+        ${menuItems([{ command: 'new', label: '새 그림' }, { command: 'open', label: '파일 열기…', keys: commandKey('open') }, { command: 'download', label: '파일로 저장' }, 'separator'])}
         <h2 class="section-title menu-title">이 브라우저의 그림</h2>
         <div id="drawing-list" class="drawing-list"></div>
-      </div>
-      <div id="export-menu" class="menu export-menu" popover="auto" aria-label="내보내기">
-        ${menuItems([{ command: 'png', label: 'PNG 이미지' }, { command: 'svg', label: 'SVG 이미지' }, { command: 'copyImage', label: '이미지 복사' }, 'separator', { id: 'export-json', command: 'json', label: 'JSON 보기' }])}
       </div>
       <input id="open-file" type="file" accept=".json,application/json" hidden aria-label="그림 파일" />
     </header>`;
@@ -252,13 +250,13 @@ const dialogs = () => `
     <div class="dialog-footer">${button({ id: 'clear-all', label: '도형 전체 삭제', icon: icon('trash'), variant: 'danger', ariaLabel: '선택한 그래프의 도형 전체 삭제', disabled: true })}<span class="footer-spacer"></span>${button({ id: 'done-graph-settings', label: '완료', variant: 'primary' })}</div>
   </dialog>
   <dialog id="json-dialog" class="dialog json-dialog" aria-labelledby="json-title">
-    <div class="dialog-heading"><h2 id="json-title">JSON</h2>${iconButton({ id: 'close-json', icon: icon('close'), label: 'JSON 닫기' })}</div>
+    <div class="dialog-heading"><h2 id="json-title">JSON으로 내보내기</h2>${iconButton({ id: 'close-json', icon: icon('close'), label: 'JSON 닫기' })}</div>
     <textarea id="json-output" class="code-output" aria-label="JSON 출력" readonly spellcheck="false"></textarea>
     <div class="dialog-footer"><span class="footer-spacer"></span>${button({ id: 'copy-json', label: '복사', variant: 'primary' })}</div>
   </dialog>
   <dialog id="ai-dialog" class="dialog json-dialog" aria-labelledby="ai-title">
     <div class="dialog-heading"><h2 id="ai-title">AI로 그리기</h2>${iconButton({ id: 'close-ai', icon: icon('close'), label: 'AI로 그리기 닫기' })}</div>
-    <textarea id="ai-answer" class="code-output" aria-label="AI의 답" placeholder="설명문을 AI에게 보내고, 받은 답을 여기에 붙여 넣으세요." spellcheck="false"></textarea>
+    <textarea id="ai-answer" class="code-output" aria-label="AI의 답" placeholder="설명문을 AI에게 보내고, 코드를 입력하세요" spellcheck="false"></textarea>
     ${hint('', { id: 'ai-problem', live: true })}
     <div class="dialog-footer">${button({ id: 'copy-ai-guide', label: '설명문 복사' })}<span class="footer-spacer"></span>${button({ id: 'draw-ai-answer', label: '그리기', variant: 'primary' })}</div>
   </dialog>`;

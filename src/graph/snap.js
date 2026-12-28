@@ -13,7 +13,6 @@ import { lineEndPoints } from './line-extent.js';
 import { contactGap, contactReach, CONTACT_SINE } from './contact-tolerance.js';
 
 export const SNAP_RADIUS = SNAP_CAPTURE_PX;
-export const INTERSECTION_RADIUS = SNAP_CAPTURE_PX;
 const EPS = 1e-9;
 /**
  * Touching versus crossing is ill-conditioned at a double root: a line redrawn through computed

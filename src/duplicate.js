@@ -30,12 +30,6 @@ export function translateCopies(copies,delta) {
   return placed.every(Boolean)?placed:null;
 }
 
-/** Keep a copied hierarchy together and leave room for repeated copies of one source. */
-export function placeCopiesNearby(copies,objects,sourceId,options) {
-  const delta=nearbyDelta(copies,objects,sourceId,options);
-  return delta && translateCopies(copies,delta);
-}
-
 /**
  * The shapes a copy of `ids` takes along, in document order: each requested shape that can be
  * copied and, with includeChildren, every copyable shape nested under one (a set's members).

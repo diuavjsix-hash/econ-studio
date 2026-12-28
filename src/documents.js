@@ -1,14 +1,12 @@
-// Which drawing is open, when it is saved, and the file and export menus. Every change is kept in
+// Which drawing is open, when it is saved, and the file menu. Every change is kept in
 // this browser by itself; files are for moving a drawing elsewhere.
 import { createLibrary, drawingKey } from './library.js';
 import { DEFAULT_DIAGRAM_NAME } from './state.js';
 import { exportJson } from './export.js';
 import { parseDocument, ImportError } from './import.js';
-import { svgImage, pngImage } from './image-export.js';
 import { mountToast } from './ui/toast.js';
 import { iconButton } from './ui/controls.js';
 import { icon } from './ui/icons.js';
-import { selectedIdsOf } from './objects.js';
 import { openingView } from './graph/opening-view.js';
 import { drawingPicture } from './drawing-picture.js';
 import { withJosa } from './josa.js';
@@ -34,7 +32,7 @@ function browserStorage() { try { return window.localStorage; } catch { return {
 
 export function mountDocuments(root, store) {
   const find = id => root.querySelector(`#${id}`), library = createLibrary(browserStorage()), toast = mountToast(root);
-  const name = find('diagram-name'), fileMenu = find('file-menu'), exportMenu = find('export-menu'), drawings = find('drawing-list'), picker = find('open-file');
+  const name = find('diagram-name'), fileMenu = find('file-menu'), drawings = find('drawing-list'), picker = find('open-file');
   let id, saved = '', timer = null, failed = false;
 
   const content = () => JSON.stringify(store.getDocument());
@@ -91,38 +89,18 @@ export function mountDocuments(root, store) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  /** Runs `make` on the canvas as it looks with nothing selected, then selects the shapes again. */
-  function picture(make) {
-    const selected = selectedIdsOf(store.getState());
-    store.selectObjects([]);
-    // The copy of the canvas is taken before `make` first waits.
-    const made = make(root.querySelector('.diagram-card.is-active .graph-svg'));
-    if (selected.length) store.selectObjects(selected);
-    return made;
-  }
-  async function copyImage() {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture(pngImage) })]);
-      toast('이미지를 복사했습니다.');
-    } catch { toast('이미지를 복사하지 못했습니다. PNG로 저장해 주세요.', { tone: 'warn' }); }
-  }
-  const exportImage = (make, extension) => picture(make).then(blob => download(blob, extension), () => toast('이미지를 만들지 못했습니다.', { tone: 'warn' }));
-
   const COMMANDS = {
     new: create,
     open: () => picker.click(),
-    ai: mountAiDialog(root, { draw: receive, toast }),
     save: () => { if (save()) toast('이 브라우저에 저장되어 있습니다.'); },
     download: () => download(new Blob([exportJson(store.getState())], { type: 'application/json' }), 'json'),
-    png: () => exportImage(pngImage, 'png'),
-    svg: () => exportImage(svgImage, 'svg'),
-    copyImage,
   };
-  for (const menu of [fileMenu, exportMenu]) menu.addEventListener('click', event => {
+  mountAiDialog(root, { draw: receive, toast });
+  fileMenu.addEventListener('click', event => {
     const command = event.target.closest('[data-command]')?.dataset.command;
     if (!command) return;
-    if (menu.matches(':popover-open')) menu.hidePopover();
-    COMMANDS[command]?.(); // JSON has its own dialog in src/export.js.
+    if (fileMenu.matches(':popover-open')) fileMenu.hidePopover();
+    COMMANDS[command]?.();
   });
   const onCommand = event => COMMANDS[event.detail]?.();
   document.addEventListener('file-command', onCommand);

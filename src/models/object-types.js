@@ -1,6 +1,6 @@
 // One inventory for document collections, names and capabilities.
 // strokeGeometry: the object's visible geometry is a magnet target and a fill wall,
-// so it belongs to the shared snap/fill cache key (see tests/registry-contract.test.js).
+// so it belongs to the shared snap/fill cache key.
 export const OBJECT_TYPES = Object.freeze({
   line: { collection: 'lines', label: '직선', duplicatable: true, strokeGeometry: true },
   curve: { collection: 'curves', label: '곡선', duplicatable: true, strokeGeometry: true },

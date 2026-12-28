@@ -30,5 +30,5 @@ export function mountAiDialog(root, { draw, toast }) {
   input.addEventListener('input', event => { say(''); if (event.inputType === 'insertFromPaste') run(); });
   root.querySelector('#draw-ai-answer').addEventListener('click', run);
   root.querySelector('#close-ai').addEventListener('click', () => dialog.close());
-  return () => { input.value = ''; say(''); dialog.showModal(); };
+  root.querySelector('#draw-with-ai').addEventListener('click', () => { input.value = ''; say(''); dialog.showModal(); });
 }

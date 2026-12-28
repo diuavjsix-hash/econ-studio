@@ -1,10 +1,9 @@
 /*
  * Design tokens — the only place a raw color, font stack, size or shadow is written.
- * components.css, styles.css and snap-feedback.css use these variables only
- * (enforced by tests/design-system.test.js). Drawing colors saved in documents
- * live in src/models/palette.js; --ink-* mirrors those values for chrome that
- * previews a drawing color.
- * See docs/design-system.md for the references and rules behind these values.
+ * components.css, styles.css and snap-feedback.css use these variables only,
+ * never a raw value. Drawing colors saved in documents live in
+ * src/models/palette.js; --ink-* mirrors those values for chrome that previews
+ * a drawing color.
  */
 :root {
   color-scheme: light;
@@ -113,6 +112,7 @@
   /* Sizes. */
   --control-sm: 32px;
   --control: 38px;
+  --control-lg: 44px;
   --control-panel: 34px;
   --label-width: 44px;
   --icon-sm: 16px;

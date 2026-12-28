@@ -1,12 +1,12 @@
 /*
  * App layout and the drawing canvas. Controls come from ui/components.css;
- * every value is a token from ui/tokens.css (tests/design-system.test.js).
+ * every value is a token from ui/tokens.css.
  */
 
 /* Tools along the top, paper in the middle, settings on the right ------------- */
 .app-layout { display: grid; grid-template: var(--bar-height) minmax(0, 1fr) / minmax(0, 1fr) var(--panel-width); height: 100dvh; min-height: 440px; }
 .top-bar {
-  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-4);
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: var(--space-4);
   padding: 0 var(--space-4); border-bottom: var(--stroke-hairline) solid var(--border); background: var(--bg-surface);
 }
 .top-bar-file, .top-bar-output { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
@@ -38,9 +38,7 @@
 /* While a tool draws, its sentence stands in the side panel and only the keys stay here. */
 #canvas-hint.is-working .hint-bar-text { display: none; }
 
-.file-menu, .export-menu { position: fixed; top: calc(var(--bar-height) - var(--space-1)); }
-.file-menu { left: var(--space-4); width: 300px; }
-.export-menu { right: var(--space-4); min-width: 184px; }
+.file-menu { position: fixed; top: calc(var(--bar-height) - var(--space-1)); left: var(--space-4); width: 300px; }
 .drawing-list { display: flex; flex-direction: column; max-height: min(320px, 50dvh); overflow-y: auto; scrollbar-width: thin; }
 .drawing-row { display: flex; align-items: center; border-radius: var(--radius-sm); }
 .drawing-row:hover { background: var(--bg-hover); }
@@ -224,13 +222,6 @@
 .graph-svg.is-filling, .graph-svg.is-filling * { cursor: crosshair; }
 .fill-label { fill: var(--canvas-label); stroke: var(--canvas-halo); stroke-width: 3; paint-order: stroke; font-family: var(--font-math); font-style: italic; font-weight: var(--weight-regular); font-synthesis: none; pointer-events: none; }
 
-.ruler-segment, .ruler-tick { stroke: var(--ruler-color); stroke-width: 1.5; fill: none; pointer-events: none; }
-.ruler-segment.dashed { stroke-dasharray: 6 4; }
-.ruler-segment.is-selected { stroke-width: 2.25; }
-.ruler-preview { opacity: .7; }
-.ruler-preview .ruler-segment { stroke-dasharray: 5 4; }
-.ruler-label { fill: var(--canvas-label); stroke: var(--canvas-halo); stroke-width: 4px; paint-order: stroke; font: var(--text-sm) var(--font-sans); pointer-events: none; }
-.ruler-endpoint { fill: var(--canvas-handle); stroke: var(--ruler-color); stroke-width: 1.75; cursor: move; }
 
 .sketch-guide { stroke: var(--line-color); stroke-width: 1; stroke-dasharray: 3 4; opacity: .45; pointer-events: none; }
 .sketch-draft { pointer-events: none; opacity: .65; }
@@ -248,17 +239,17 @@
 .selection-marquee { fill: var(--selection-color); fill-opacity: .07; stroke: var(--selection-color); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 
 /* Responsive ------------------------------------------------------------------ */
+@media (max-width: 1220px) {
+  #format-name { display: none; }
+  .tool { min-width: 52px; }
+}
 @media (max-width: 1100px) {
   .app-layout { grid-template-columns: minmax(0, 1fr) 252px; }
   .side-panel { padding: var(--space-4); }
   .workspace { --desk: var(--space-4); }
   .top-bar { gap: var(--space-2); padding: 0 var(--space-2); }
-  .tool { min-width: 52px; }
 }
-@media (max-width: 960px) {
-  #format-name { display: none; }
-}
-@media (max-width: 900px) {
+@media (max-width: 1070px) {
   .app-layout { grid-template-rows: auto minmax(0, 1fr); }
   .top-bar { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding: var(--space-1) var(--space-2); }
   .editor-toolbar { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; }
