@@ -192,7 +192,7 @@ export function mountDocuments(root, store) {
   const unsubscribe = store.subscribe(state => {
     const shown = givenName(state.diagrams[0].name);
     if (name.value.trim() !== shown.trim()) name.value = shown;
-    document.title = shown ? `${shown} · Econ Studio` : 'Econ Studio';
+    document.title = shown ? `${shown} · 그린왕자` : '그린왕자';
     clearTimeout(timer);
     timer = setTimeout(save, SAVE_DELAY);
   });

@@ -20,7 +20,7 @@ const exampleText = () => {
   return `{\n${Object.entries(head).map(([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value)},`).join('\n')}\n  "shapes": [\n${shapes.map(shape => `    ${JSON.stringify(shape)}`).join(',\n')}\n  ]\n}`;
 };
 
-export const GUIDE = `You write economics graphs as JSON for Econ Studio. When I describe a graph or send a picture of one, reply with a single JSON object in the format below, inside one code block. Do not add any explanation.
+export const GUIDE = `You write economics graphs as JSON for The Little Plotter, a graph drawing app. When I describe a graph or send a picture of one, reply with a single JSON object in the format below, inside one code block. Do not add any explanation.
 
 [Whole drawing]
 {"title": title, "layout": layout, "axes": [[horizontal axis, vertical axis], …], "shapes": [shape, …]}

@@ -1,6 +1,7 @@
 // The drawings kept in this browser. Storage only: what is on screen and when it is written is
 // decided by src/documents.js. The storage object is passed in, so tests use a plain one.
 
+// The app's first name: changing these keys would hide every drawing already kept in a browser.
 const INDEX = 'econ-studio/drawings', CURRENT = 'econ-studio/current', PREFIX = 'econ-studio/drawing/';
 export const drawingKey = id => `${PREFIX}${id}`;
 const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;

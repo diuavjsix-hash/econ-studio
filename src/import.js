@@ -151,7 +151,7 @@ export function parseDocument(source) {
   let file;
   try { file = JSON.parse(source); } catch { throw new ImportError('JSON 파일이 아니거나 내용이 손상되었습니다.'); }
   const diagrams = list(file?.diagrams), raw = diagrams.find(diagram => diagram.id === file.activeDiagramId) ?? diagrams[0];
-  if (!raw || !Number.isInteger(file.schemaVersion)) throw new ImportError('Econ Studio에서 저장한 파일이 아닙니다.');
+  if (!raw || !Number.isInteger(file.schemaVersion)) throw new ImportError('그린왕자에서 저장한 파일이 아닙니다.');
   if (file.schemaVersion > SCHEMA_VERSION) throw new ImportError('더 새로운 버전에서 저장한 파일이라 열 수 없습니다.');
   if (file.schemaVersion < OLDEST_VERSION) throw new ImportError('너무 오래된 형식의 파일이라 열 수 없습니다.');
 
