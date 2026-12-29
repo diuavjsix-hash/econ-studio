@@ -2,6 +2,7 @@ import { canReparent, closureOf, OBJECT_LABELS, objectsOf, selectedIdsOf } from 
 import { viewOnto } from '../graph/opening-view.js';
 import { icon, objectGlyph } from '../ui/icons.js';
 import { shownName, autoNameOf } from '../graph/names.js';
+import { isOperationMode } from '../tool-modes.js';
 
 export function mountObjectList(root, store) {
   const list = root.querySelector('#object-list');
@@ -9,7 +10,7 @@ export function mountObjectList(root, store) {
   const settings = root.querySelector('#object-settings');
   const nameInput = root.querySelector('#object-name');
   const parentInput = root.querySelector('#object-parent');
-  let signature = '', parentSignature = '', draggedId = null;
+  let signature = '', parentSignature = '', draggedId = null, shownId = null;
   let currentObjects = [];
   const label = (object) => object.name || OBJECT_LABELS[object.type];
   const clearDrop = () => {
@@ -28,16 +29,33 @@ export function mountObjectList(root, store) {
   });
   parentInput.addEventListener('change', () => store.moveObject(store.getState().selectedId, parentInput.value || null));
   root.querySelector('#delete-object').addEventListener('click', () => store.removeSelected());
+  function choose(id, { toggle = false } = {}) {
+    store.selectObject(id, { toggle });
+    // A shape outside the page comes into sight when it is chosen here.
+    const state = store.getState();
+    if (selectedIdsOf(state).includes(id)) store.setView(viewOnto(state, [...closureOf(state, [id])]));
+  }
+  /** While an operation waits for a shape, a row hands its shape over as a press on the sheet does. */
+  function handOver(id) {
+    const { sumPanel } = store.getState(), made = store.pickOperand(id);
+    if (made && sumPanel) root.querySelector('.diagram-card.is-active .graph-svg')?.dispatchEvent(new CustomEvent('canvas-name', { detail: { id: made } }));
+  }
   list.addEventListener('click', (event) => {
     const row = event.target.closest('[data-object-id]');
     if (!row) return;
     if (event.target.closest('[data-action="fold"]')) store.toggleCollapsed(row.dataset.objectId);
-    else {
-      store.selectObject(row.dataset.objectId,{toggle:event.ctrlKey||event.metaKey});
-      // A shape outside the page comes into sight when it is chosen here.
-      const state = store.getState();
-      if (selectedIdsOf(state).includes(row.dataset.objectId)) store.setView(viewOnto(state, [...closureOf(state, [row.dataset.objectId])]));
-    }
+    else if (isOperationMode(store.getState())) handOver(row.dataset.objectId);
+    else choose(row.dataset.objectId, { toggle: event.ctrlKey || event.metaKey });
+  });
+  // The arrows go through the rows, choosing each as they reach it.
+  list.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
+    const items = [...list.querySelectorAll('.object-item')], current = items.indexOf(event.target.closest('.object-row')?.querySelector('.object-item'));
+    const next = items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : current + (event.key === 'ArrowDown' ? 1 : -1)];
+    event.preventDefault();
+    if (!next) return;
+    next.focus();
+    if (!isOperationMode(store.getState())) choose(next.closest('[data-object-id]').dataset.objectId);
   });
   list.addEventListener('dragstart', (event) => {
     const row = event.target.closest('[data-object-id]');
@@ -80,7 +98,8 @@ export function mountObjectList(root, store) {
     const selected = objects.find((object) => object.id === state.selectedId);
     const nextSignature = JSON.stringify(objects.map(({ id, type, name, color, parentId, collapsed }) => ({ id, type, name, color, parentId, collapsed })));
     if (signature !== nextSignature) {
-      const focusRow = document.activeElement?.closest('[data-object-id]');
+      const focusRow = list.contains(document.activeElement) ? document.activeElement.closest('[data-object-id]') : null;
+      const focusIndex = [...list.querySelectorAll('[data-object-id]')].indexOf(focusRow);
       const focusId = focusRow?.dataset.objectId;
       const focusAction = document.activeElement?.dataset.action;
       const children = new Map();
@@ -137,13 +156,26 @@ export function mountObjectList(root, store) {
       }
       list.replaceChildren(...(children.get(null) ?? []).map(branch));
       signature = nextSignature;
-      if (focusId && focusAction) list.querySelector(`[data-object-id="${focusId}"] [data-action="${focusAction}"]`)?.focus();
+      if (focusId && focusAction) {
+        // When the focused shape is gone, the row that took its place holds the focus.
+        const items = list.querySelectorAll('.object-item');
+        (list.querySelector(`[data-object-id="${focusId}"] [data-action="${focusAction}"]`) ?? items[Math.min(focusIndex, items.length - 1)])?.focus();
+      }
     }
     for (const row of list.querySelectorAll('[data-object-id]')) {
       const active = selectedIdsOf(state).includes(row.dataset.objectId);
       row.classList.toggle('is-selected', active);
       row.parentElement.setAttribute('aria-selected', String(active));
       row.querySelector('.object-item').setAttribute('aria-pressed', String(active));
+    }
+    // A shape picked on the sheet shows its row, scrolling the list alone.
+    if (state.selectedId !== shownId) {
+      shownId = state.selectedId;
+      const row = shownId && list.querySelector(`[data-object-id="${shownId}"]`);
+      if (row) {
+        const box = row.getBoundingClientRect(), view = list.getBoundingClientRect();
+        list.scrollTop += Math.min(0, box.top - view.top) + Math.max(0, box.bottom - view.bottom);
+      }
     }
     settings.hidden = !selected;
     if (!selected) return;

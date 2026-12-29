@@ -6,8 +6,9 @@
 .snap-feedback-ring { fill:none; stroke-width:calc(4px * var(--hand,1)); stroke-opacity:.3; }
 .snap-feedback-core { fill:var(--canvas-handle); stroke-width:calc(2px * var(--hand,1)); }
 .snap-feedback[data-snap-kind=point] .snap-feedback-core { fill:var(--canvas-label); }
-.snap-feedback-label { fill:var(--snap-color); stroke:var(--canvas-halo); stroke-width:calc(4px * var(--hand,1)); paint-order:stroke; font:var(--weight-semibold) calc(var(--text-sm) * var(--hand,1)) var(--font-sans); }
+.snap-feedback-chip { fill:var(--bg-inverse); rx:calc(var(--radius-xs) * var(--hand,1)); }
+.snap-feedback-label { fill:var(--text-inverse); font:var(--weight-medium) calc(var(--text-sm) * var(--hand,1)) var(--font-sans); }
 /* Unmatched: the crosshair's coordinates in a quiet gray, so blue always means a match. */
-.snap-feedback[data-snap-kind=free] .snap-feedback-label { fill:var(--canvas-muted); font-weight:var(--weight-regular); font-size:calc(var(--text-xs) * var(--hand,1)); }
+.snap-feedback[data-snap-kind=free] .snap-feedback-label { fill:var(--canvas-muted); stroke:var(--canvas-halo); stroke-width:calc(4px * var(--hand,1)); paint-order:stroke; font-weight:var(--weight-regular); font-size:calc(var(--text-xs) * var(--hand,1)); }
 .sketch-draft.is-snapped .plotted-line { stroke:var(--snap-color); }
 .graph-svg.is-mouse-adjusting,.graph-svg.is-mouse-adjusting * { cursor:crosshair; }

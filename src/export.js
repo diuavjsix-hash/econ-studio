@@ -98,26 +98,3 @@ const roundNumber = (key, value) => {
 export function exportJson(state) {
   return JSON.stringify(serializeDocument(state), roundNumber, 2);
 }
-
-/** The JSON dialog: the text as it is, for reading or pasting elsewhere. */
-export function mountExport(root, store) {
-  const dialog = root.querySelector('#json-dialog');
-  const output = root.querySelector('#json-output');
-  root.querySelector('#export-json').addEventListener('click', () => {
-    output.value = exportJson(store.getState());
-    dialog.showModal();
-  });
-  root.querySelector('#close-json').addEventListener('click', () => dialog.close());
-  const copyButton = root.querySelector('#copy-json');
-  copyButton.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(output.value);
-      copyButton.textContent = '복사됨';
-    } catch {
-      output.focus();
-      output.select();
-      copyButton.textContent = 'Ctrl+C';
-    }
-    setTimeout(() => { copyButton.textContent = '복사'; }, 1500);
-  });
-}

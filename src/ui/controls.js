@@ -5,6 +5,8 @@ const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', 
 const attrs = values => Object.entries(values).filter(([, value]) => value !== undefined && value !== false && value !== null)
   .map(([key, value]) => value === true ? escape(key) : `${escape(key)}="${escape(value)}"`).join(' ');
 const dataAttrs = data => Object.fromEntries(Object.entries(data ?? {}).map(([key, value]) => [`data-${key}`, value]));
+/** The words of a control's tooltip (ui/tooltip.js): '복제 (Ctrl+D)' names the control and, in brackets, its keys. */
+const tip = title => { const [, words, keys] = String(title ?? '').match(/^(.+?)(?: \(([^()]+)\))?$/) ?? []; return { 'data-tip': words, 'data-tip-keys': keys }; };
 const classes = (...names) => names.filter(Boolean).join(' ');
 
 export function rangeField({ id, label, labelId, min, max, step, value, outputId, output = '', ariaLabel }) {
@@ -36,9 +38,22 @@ export function group(label, body, { stacked = false, note } = {}) {
   const mark = note ? `<span ${attrs({ id: note.id, class: 'field-note', hidden: true })}>${escape(note.text)}</span>` : '';
   return `<div class="${classes('control-group', stacked && 'control-group-stacked')}"><span class="field-label">${escape(label)}${mark}</span>${body}</div>`;
 }
-/** Settings few drawings need, folded behind one word. */
-export function disclosure({ id, label = '자세히', body }) {
-  return `<details ${attrs({ id, class: 'disclosure' })}><summary class="disclosure-summary">${escape(label)}</summary><div class="disclosure-body">${body}</div></details>`;
+/** Settings few drawings need, folded behind one word. `valueId` adds the present choice after the word. */
+export function disclosure({ id, label = '자세히', body, valueId, open = false }) {
+  return `<details ${attrs({ id, class: 'disclosure', open })}><summary class="disclosure-summary">${escape(label)}${valueId ? `<span ${attrs({ id: valueId, class: 'disclosure-value' })}></span>` : ''}</summary><div class="disclosure-body">${body}</div></details>`;
+}
+/**
+ * Text fields under shared headings, one row for each thing that has them: `columns` are the headings, a
+ * row is { id, label, labelId, data, hidden, fields: [{ id, label, value }] }. A field of null leaves its place empty.
+ */
+export function fieldTable({ id, label, columns, rows, placeholder, maxlength = 80 }) {
+  const row = item => `<div ${attrs({ id: item.id, class: 'field-table-row', hidden: item.hidden, ...dataAttrs(item.data) })}><span ${attrs({ id: item.labelId, class: 'field-label' })}>${escape(item.label)}</span>${item.fields.map(field => field
+    ? `<input ${attrs({ id: field.id, class: 'input', type: 'text', value: field.value, placeholder, maxlength, autocomplete: 'off', 'aria-label': field.label })} />` : '<span></span>').join('')}</div>`;
+  return `<div ${attrs({ id, class: 'field-table', role: 'group', 'aria-label': label })}><div class="field-table-row" aria-hidden="true"><span class="field-label"></span>${columns.map(name => `<span class="field-label">${escape(name)}</span>`).join('')}</div>${rows.map(row).join('')}</div>`;
+}
+/** What to do in order: { text, action, body } a step, the action beside its sentence and the body under it. */
+export function steps(items) {
+  return `<ol class="steps">${items.map(({ text, action = '', body = '' }) => `<li class="step"><div class="step-head"><span class="step-text">${escape(text)}</span>${action}</div>${body}</li>`).join('')}</ol>`;
 }
 export function hint(text, { id, live = false } = {}) {
   return `<p ${attrs({ id, class: 'hint', role: live ? 'status' : undefined, 'aria-live': live ? 'polite' : undefined })}>${escape(text)}</p>`;
@@ -48,25 +63,34 @@ export function keyHint({ keys, label }) {
   const caps = String(keys).split('+').map(key => `<kbd class="kbd">${escape(key)}</kbd>`).join('');
   return `<span class="key-hint"><span class="key-hint-keys">${caps}</span>${escape(label)}</span>`;
 }
+/** The empty tooltip that ui/tooltip.js fills and places. What it says is already in the control's own name. */
+export function tooltip({ id }) {
+  return `<div ${attrs({ id, class: 'tooltip', popover: 'manual', 'aria-hidden': 'true' })}><span class="tooltip-text"></span><span class="tooltip-keys"></span></div>`;
+}
 /** The one line under the canvas that says what the pointer does next; filled by src/hints.js. */
 export function hintBar({ id }) {
   return `<div ${attrs({ id, class: 'hint-bar', role: 'status', 'aria-live': 'off' })}><span class="hint-bar-text"></span><span class="hint-bar-keys"></span></div>`;
 }
 
-/** Buttons: `secondary` (default), `primary`, `ghost`, `danger`. Icon HTML comes from ui/icons.js. */
-export function button({ id, label, icon = '', variant = 'secondary', size, block = false, ariaLabel, title, disabled = false, hidden = false, labelId, data, className, popup, opens }) {
-  return `<button ${attrs({ type: 'button', id, class: classes('btn', `btn-${variant}`, size && `btn-${size}`, block && 'btn-block', className), 'aria-label': ariaLabel, title, disabled, hidden, 'aria-haspopup': popup, popovertarget: opens, ...dataAttrs(data) })}>${icon}${label ? `<span ${attrs({ id: labelId })}>${escape(label)}</span>` : ''}</button>`;
+/** The same row with keys that never change: [[keys, label], …]. */
+export function keyRow({ className, items }) {
+  return `<div ${attrs({ class: classes('hint-bar', className) })}><span class="hint-bar-keys">${items.map(([keys, label]) => keyHint({ keys, label })).join('')}</span></div>`;
+}
+
+/** Buttons: `secondary` (default), `primary`, `ghost`. Icon HTML comes from ui/icons.js. */
+export function button({ id, label, icon = '', variant = 'secondary', size, block = false, ariaLabel, title, disabled = false, hidden = false, labelId, data, className, popup, opens, controls }) {
+  return `<button ${attrs({ type: 'button', id, class: classes('btn', `btn-${variant}`, size && `btn-${size}`, block && 'btn-block', className), 'aria-label': ariaLabel, ...tip(title), disabled, hidden, 'aria-haspopup': popup, 'aria-controls': controls, popovertarget: opens, ...dataAttrs(data) })}>${icon}${label ? `<span ${attrs({ id: labelId })}>${escape(label)}</span>` : ''}</button>`;
 }
 export function iconButton({ id, icon, label, title = label, pressed, disabled = false, hidden = false, className, controls, opens }) {
-  return `<button ${attrs({ type: 'button', id, class: classes('icon-btn', className), 'aria-label': label, title, 'aria-pressed': pressed === undefined ? undefined : String(pressed), 'aria-controls': controls, popovertarget: opens, disabled, hidden })}>${icon}</button>`;
+  return `<button ${attrs({ type: 'button', id, class: classes('icon-btn', className), 'aria-label': label, ...tip(title), 'aria-pressed': pressed === undefined ? undefined : String(pressed), 'aria-controls': controls, popovertarget: opens, disabled, hidden })}>${icon}</button>`;
 }
 /**
  * Toolbar entries: a drawing tool, or a `command` that opens an operation panel. `shortcut`, a key
- * label from shortcuts.js, is named in the title and in aria-keyshortcuts (`keyshortcuts` overrides).
+ * label from shortcuts.js, is named in the tooltip and in aria-keyshortcuts (`keyshortcuts` overrides).
  */
 export function toolButton({ id, label, icon, title, ariaLabel, pressed, controls, command = false, shortcut, keyshortcuts = shortcut }) {
   const described = shortcut ? `${title ?? ariaLabel ?? label} (${shortcut})` : title;
-  return `<button ${attrs({ type: 'button', id, class: classes('tool', command && 'tool-command'), title: described, 'aria-label': ariaLabel, 'aria-keyshortcuts': keyshortcuts,
+  return `<button ${attrs({ type: 'button', id, class: classes('tool', command && 'tool-command'), ...tip(described), 'aria-label': ariaLabel, 'aria-keyshortcuts': keyshortcuts,
     'aria-pressed': pressed === undefined ? undefined : String(pressed), 'aria-expanded': controls ? 'false' : undefined, 'aria-controls': controls })}><span class="tool-icon">${icon}</span><span class="tool-label">${escape(label)}</span></button>`;
 }
 /** The empty pop-up a context menu fills: it opens in the top layer; its owner closes it. */
@@ -89,7 +113,7 @@ export function menuItems(items) {
 export function segmented({ label, items, columns, id, className }) {
   const style = columns ? `--segments:${columns}` : undefined;
   return `<div ${attrs({ id, class: classes('segmented', className), role: 'group', 'aria-label': label, style })}>${items.map(item =>
-    `<button ${attrs({ type: 'button', class: 'segment', 'aria-pressed': String(Boolean(item.pressed)), 'aria-label': item.ariaLabel, title: item.title, ...dataAttrs(item.data) })}>${item.glyph ? `<span class="segment-glyph" aria-hidden="true">${item.glyph}</span>` : ''}${item.label ? `<span class="segment-label">${escape(item.label)}</span>` : ''}${item.meta ? `<span class="segment-meta">${escape(item.meta)}</span>` : ''}</button>`).join('')}</div>`;
+    `<button ${attrs({ type: 'button', class: 'segment', 'aria-pressed': String(Boolean(item.pressed)), 'aria-label': item.ariaLabel, ...tip(item.title), ...dataAttrs(item.data) })}>${item.glyph ? `<span class="segment-glyph" aria-hidden="true">${item.glyph}</span>` : ''}${item.label ? `<span class="segment-label">${escape(item.label)}</span>` : ''}${item.meta ? `<span class="segment-meta">${escape(item.meta)}</span>` : ''}</button>`).join('')}</div>`;
 }
 /**
  * A row of color chips. Each chip carries `data` attributes plus `data-color`; `customId` adds a
@@ -97,8 +121,8 @@ export function segmented({ label, items, columns, id, className }) {
  */
 export function swatches({ label, colors, data, id, customId }) {
   return `<div ${attrs({ id, class: 'swatches', role: 'group', 'aria-label': label })}>${colors.map(([color, name]) =>
-    `<button ${attrs({ type: 'button', class: 'swatch', style: `--swatch:${color}`, 'aria-label': name, title: name, 'aria-pressed': 'false', 'data-color': color, ...dataAttrs(data) })}></button>`).join('')}${customId
-    ? `<label class="swatch swatch-custom" title="직접 고르기"><input ${attrs({ id: customId, type: 'color', 'aria-label': '직접 고르기' })} /></label>` : ''}</div>`;
+    `<button ${attrs({ type: 'button', class: 'swatch', style: `--swatch:${color}`, 'aria-label': name, ...tip(name), 'aria-pressed': 'false', 'data-color': color, ...dataAttrs(data) })}></button>`).join('')}${customId
+    ? `<label class="swatch swatch-custom" data-tip="직접 고르기"><input ${attrs({ id: customId, type: 'color', 'aria-label': '직접 고르기' })} /></label>` : ''}</div>`;
 }
 
 export class InputControl {

@@ -16,6 +16,7 @@
   --gray-200: #d8dce3;
   --gray-300: #b9c0cc;
   --gray-400: #9aa1ad;
+  --gray-450: #7f8694;
   --gray-500: #6b7280;
   --gray-600: #565d69;
   --gray-800: #2a2e36;
@@ -28,7 +29,6 @@
   --ink-blue-tint: #c9dafb;
   --ink-red: #d02f2f;
   --ink-red-strong: #a82424;
-  --ink-red-wash: #fcecec;
 
   /* Semantic surfaces. */
   /* The desk behind the paper; bars, panel and paper are white. */
@@ -41,7 +41,8 @@
   --bg-control: var(--gray-100);
   --bg-pressed: var(--gray-150);
   --bg-inverse: var(--gray-900);
-  --bg-inverse-hover: var(--gray-800);
+  /* A key cap on a dark face. */
+  --bg-inverse-raised: #444a56;
 
   /* Semantic text. */
   --text: var(--gray-900);
@@ -55,6 +56,13 @@
   --border: var(--gray-200);
   --border-strong: var(--gray-300);
   --border-subtle: var(--gray-150);
+  /* The edge of anything to type in, tick or choose: at least 3:1 on white and on the groove. */
+  --outline: var(--gray-450);
+
+  /* What the pointer and the keyboard do to a control: a veil of its own ink over its face. */
+  --state-hover: 8%;
+  --state-focus: 10%;
+  --state-press: 16%;
 
   /* One accent: value states of inputs, selection and snapping on the canvas. */
   --accent: var(--ink-blue);
@@ -63,7 +71,6 @@
   --accent-tint: var(--ink-blue-tint);
   --danger: var(--ink-red);
   --danger-strong: var(--ink-red-strong);
-  --danger-wash: var(--ink-red-wash);
 
   /* Canvas. */
   --canvas-grid: var(--gray-150);
@@ -81,7 +88,7 @@
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --font-math: 'STIX Two Text', Cambria, 'Times New Roman', 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
-  --text-2xs: 12px;
+  /* Titles 17, the two large buttons and the drawing's name 15, everything else 14, asides 13. */
   --text-xs: 13px;
   --text-sm: 14px;
   --text-md: 15px;
@@ -120,17 +127,19 @@
   --icon-lg: 22px;
   --tool-width: 62px;
   --tool-height: 52px;
-  --swatch-size: 22px;
+  --swatch-size: 24px;
   --bar-height: 60px;
-  --panel-width: 272px;
+  --panel-width: 304px;
 
   /* Shape. */
-  --radius-xs: 3px;
-  --radius-sm: 6px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  /* The larger the box, the rounder: marks, controls, what holds controls, dialogs. */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   --radius-full: 999px;
   --stroke-hairline: 1px;
+  --stroke-mark: 1.5px;
 
   /* Elevation: hairline first, shadow only for things that float. */
   --shadow-raised: 0 1px 2px rgb(22 24 29 / 0.08), 0 0 0 1px rgb(22 24 29 / 0.06);
@@ -138,7 +147,6 @@
   --shadow-paper: 0 0 0 1px var(--border), 0 2px 8px rgb(22 24 29 / 0.08);
   --shadow-dialog: 0 16px 48px rgb(22 24 29 / 0.18), 0 0 0 1px rgb(22 24 29 / 0.08);
   --backdrop: rgb(22 24 29 / 0.32);
-  --backdrop-clear: transparent;
   /* The "pick any color" chip: a muted hue wheel, not a drawing color. */
   --swatch-wheel: conic-gradient(#d02f2f, #c96a00, #13803c, #17808a, #1259e0, #7445a8, #d02f2f);
   --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent);
@@ -147,6 +155,7 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 90ms;
   --duration: 140ms;
+  --duration-long: 900ms;
 
   /* Assets drawn with token colors (data URIs cannot read variables). */
   --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");

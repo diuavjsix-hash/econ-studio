@@ -1,7 +1,7 @@
 // Static application shell. Every control is built with ui/controls.js and every icon
 // comes from ui/icons.js; tool modules find their elements by id and data attributes,
 // so this file only decides arrangement and wording.
-import { rangeField, numberField, textField, selectField, switchField, checkField, group, disclosure, hint, hintBar, button, iconButton, toolButton, segmented, swatches, menu, menuItems } from './controls.js';
+import { rangeField, numberField, textField, selectField, switchField, checkField, group, disclosure, fieldTable, steps, tooltip, hint, hintBar, keyRow, button, iconButton, toolButton, segmented, swatches, menu, menuItems } from './controls.js';
 import { STROKE_PALETTE } from '../models/palette.js';
 import { icon } from './icons.js';
 import { PANEL_NAMES } from '../graph/viewport.js';
@@ -39,12 +39,12 @@ const documentBar = () => `
         </div>
       </div>${toolbar()}
       <div class="top-bar-output">
-        ${button({ id: 'graph-settings-action', label: '1사분면', labelId: 'format-name', icon: icon('axes'), variant: 'ghost', title: '그래프 종류와 축', popup: 'dialog' })}
+        ${button({ id: 'graph-settings-action', label: '1사분면', labelId: 'format-name', icon: icon('axes'), variant: 'ghost', title: '그래프 종류', controls: 'graph-kinds' })}
         ${button({ id: 'draw-with-ai', label: 'AI로 그리기', size: 'lg', popup: 'dialog' })}
         ${button({ id: 'export-json', label: 'JSON으로 내보내기', variant: 'primary', size: 'lg', popup: 'dialog' })}
       </div>
       <div id="file-menu" class="menu file-menu" popover="auto" aria-label="그림 메뉴">
-        ${menuItems([{ command: 'new', label: '새 그림' }, { command: 'open', label: '파일 열기…', keys: commandKey('open') }, { command: 'download', label: '파일로 저장' }, 'separator'])}
+        ${menuItems([{ command: 'new', label: '새 그림' }, { command: 'open', label: '파일 열기…', keys: commandKey('open') }, { command: 'download', label: '파일로 저장' }, { command: 'clear', id: 'clear-all', label: '도형 전체 삭제', danger: true, disabled: true }, 'separator'])}
         <h2 class="section-title menu-title">이 브라우저의 그림</h2>
         <div id="drawing-list" class="drawing-list"></div>
       </div>
@@ -177,39 +177,8 @@ const multiInspector = () => `
           <div class="action-pair">${button({ id: 'duplicate-multiple', label: '복제', title: '복제 (Ctrl+D)' })}${button({ id: 'delete-multiple', label: '삭제', title: '삭제 (Delete)', ariaLabel: '선택한 도형 삭제' })}</div>
         </section>`;
 
-// Nothing selected: the sheet itself, and the list of what is on it.
-const graphInspector = () => `
-        <section id="graph-panel" class="panel-group" aria-label="그래프 설정">
-          ${textField({ id: 'vertical-axis-name', label: '세로축 이름', value: 'y', placeholder: '없음' })}
-          ${textField({ id: 'horizontal-axis-name', label: '가로축 이름', value: 'x', placeholder: '없음' })}
-          ${switchField({ id: 'grid-toggle', label: '모눈 보기' })}
-          <div id="object-panel" class="object-section">
-            <div class="object-heading"><h3 class="section-title">그린 것 <span id="object-count" class="count">0</span></h3>${iconButton({ id: 'add-group', icon: icon('folder'), label: '빈 묶음 추가' })}</div>
-            <div id="object-list" class="object-list" role="tree" aria-multiselectable="true" aria-label="그래프 목록"></div>
-            <div id="object-root-drop" class="root-drop-zone" hidden>묶음 밖으로 빼기</div>
-          </div>
-        </section>`;
-
-/** The right side: one column that always shows the settings of what is being worked on. */
-const sidePanel = () => `
-    <aside id="side-panel" class="side-panel" aria-labelledby="inspector-title">
-      <h2 id="inspector-title" class="panel-title">그래프</h2>
-      <p id="tool-guide" class="tool-guide"></p>${graphInspector()}${toolOptions()}
-      <div id="selection-bar" class="panel-group" hidden>${multiInspector()}${selectionInspector()}</div>
-    </aside>`;
-
-const viewBar = () => `
-      <div class="view-bar">
-        ${hintBar({ id: 'canvas-hint' })}
-        <div id="zoom-controls" class="zoom-controls" role="group" aria-label="확대·축소">
-          ${iconButton({ id: 'zoom-out', icon: icon('minus'), label: '축소', title: `축소 (${commandKey('zoomOut')})` })}${button({ id: 'zoom-reset', label: '100%', variant: 'ghost', labelId: 'zoom-level', title: `화면에 맞추기 (${commandKey('zoomFit')})`, disabled: true, className: 'zoom-reset' })}${iconButton({ id: 'zoom-in', icon: icon('plus'), label: '확대', title: `확대 (${commandKey('zoomIn')})` })}
-        </div>
-      </div>`;
-
-const dialogs = () => `
-  <dialog id="graph-settings-dialog" class="dialog graph-settings-dialog" aria-labelledby="graph-dialog-title">
-    <div class="dialog-heading"><h2 id="graph-dialog-title">그래프 종류와 축</h2>${iconButton({ id: 'close-graph-settings', icon: icon('close'), label: '그래프 설정 닫기' })}</div>
-    <section class="dialog-section" aria-label="포맷">
+// One graph down the left column, several on one sheet down the right.
+const graphKinds = () => `
       <div class="quadrant-choices">
         ${choice('first', '1사분면', '<rect x="32" y="8" width="24" height="24" class="quadrant-fill"/><path d="M8 32h48M32 8v48"/>', true)}
         ${choice('upper', '1·2사분면', '<rect x="8" y="8" width="48" height="24" class="quadrant-fill"/><path d="M8 32h48M32 8v48"/>')}
@@ -221,44 +190,80 @@ const dialogs = () => `
         ${choice('stacked', '상하 2단', '<path d="M12 6v22h44M12 36v22h44M9 9l3-3 3 3M9 39l3-3 3 3"/><path d="M34 14v40" stroke-dasharray="3 3"/>')}
         ${choice('stacked3', '상하 3단', '<path d="M12 4v15h44M12 25v15h44M12 46v15h44M9 7l3-3 3 3M9 28l3-3 3 3M9 49l3-3 3 3"/><path d="M34 10v51" stroke-dasharray="3 3"/>')}
         ${choice('grid', '2×2', '<path d="M8 6v22h22M36 6v22h22M8 36v22h22M36 36v22h22M5 9l3-3 3 3M33 9l3-3 3 3M5 39l3-3 3 3M33 39l3-3 3 3"/><path d="M20 14v44M12 16h38" stroke-dasharray="3 3"/>')}
-      </div>
-    </section>
-    <section class="dialog-section panel-stack" aria-labelledby="axes-title">
-      <h3 id="axes-title" class="section-title">축</h3>
-      <div id="face-settings" class="panel-stack" hidden>${textField({ id: 'face-axis-name', label: '맞은편 수평축', value: 'x′' })}</div>
-      <div id="panel-settings" class="panel-stack" hidden>
-        <div id="lower-height-setting" class="panel-stack" hidden>${numberField({ id: 'lower-height', label: '아래 그래프 높이', min: 2, max: 40, step: 0.5 })}</div>
-        <div id="left-width-setting" class="panel-stack" hidden>${numberField({ id: 'left-width', label: '왼쪽 그래프 너비', min: 2, max: 40, step: 0.5 })}</div>
-        ${['middle', 'right', 'lower', 'lower-right'].map(key => `<div class="panel-stack" data-panel-axes="${key}" hidden>
-          ${textField({ id: `${key}-axis-x`, label: `${PANEL_NAMES[key]} 수평축` })}
-          ${textField({ id: `${key}-axis-y`, label: `${PANEL_NAMES[key]} 수직축` })}
-        </div>`).join('')}
-      </div>
-      <div id="edgeworth-settings" class="panel-stack" hidden>
-        ${numberField({ id: 'box-width', label: '가로 총량', min: 1, max: 100, step: 0.5 })}
-        ${numberField({ id: 'box-height', label: '세로 총량', min: 1, max: 100, step: 0.5 })}
-        ${textField({ id: 'box-axis-x', label: 'B 수평축' })}
-        ${textField({ id: 'box-axis-y', label: 'B 수직축' })}
-      </div>
-      ${selectField({ id: 'diagram-x-direction', label: 'x 증가', options: [['right', '오른쪽 →'], ['left', '왼쪽 ←']] })}
-      ${selectField({ id: 'diagram-y-direction', label: 'y 증가', options: [['up', '위쪽 ↑'], ['down', '아래쪽 ↓']] })}
-      ${switchField({ id: 'axis-gap-toggle', label: '축에서 선 띄우기', controls: 'axis-gap-settings' })}
-      <div id="axis-gap-settings" class="axis-gap-settings" hidden>
-        ${rangeField({ id: 'axis-gap-slider', label: '간격', min: 0.25, max: 2, step: 0.05, value: 0.75, outputId: 'axis-gap-value', output: '0.75', ariaLabel: '축과 선 사이 간격' })}
-      </div>
-    </section>
-    <div class="dialog-footer">${button({ id: 'clear-all', label: '도형 전체 삭제', icon: icon('trash'), variant: 'danger', ariaLabel: '선택한 그래프의 도형 전체 삭제', disabled: true })}<span class="footer-spacer"></span>${button({ id: 'done-graph-settings', label: '완료', variant: 'primary' })}</div>
-  </dialog>
+      </div>`;
+
+/** The names on the axes, a row for each graph; src/axes.js shows the rows the sheet has. */
+const axisNames = () => {
+  const names = (name, y, x) => [y && { id: y, label: `${name}세로축 이름` }, x && { id: x, label: `${name}가로축 이름` }];
+  return fieldTable({ id: 'axis-names', label: '축 이름', columns: ['세로축 이름', '가로축 이름'], placeholder: '없음', rows: [
+    { id: 'main-axes', labelId: 'main-axes-label', label: '', fields: names('', 'vertical-axis-name', 'horizontal-axis-name') },
+    { id: 'face-settings', labelId: 'face-axes-label', label: '왼쪽', hidden: true, fields: names('맞은편 ', null, 'face-axis-name') },
+    ...['middle', 'right', 'lower', 'lower-right'].map(key => ({ data: { 'panel-axes': key }, label: PANEL_NAMES[key], hidden: true, fields: names(`${PANEL_NAMES[key]} `, `${key}-axis-y`, `${key}-axis-x`) })),
+    { id: 'box-axes', label: 'B', hidden: true, fields: names('B ', 'box-axis-y', 'box-axis-x') },
+  ] });
+};
+
+// Nothing selected: the sheet itself.
+const graphInspector = () => `
+        <section id="graph-panel" class="panel-group" aria-label="그래프 설정">
+          ${disclosure({ id: 'graph-kinds', label: '종류', valueId: 'graph-kind', body: graphKinds() })}
+          ${axisNames()}
+          <div id="edgeworth-settings" class="panel-stack" hidden>
+            ${numberField({ id: 'box-width', label: '가로 총량', min: 1, max: 100, step: 0.5 })}
+            ${numberField({ id: 'box-height', label: '세로 총량', min: 1, max: 100, step: 0.5 })}
+          </div>
+          ${switchField({ id: 'grid-toggle', label: '모눈 보기' })}
+          ${disclosure({ id: 'graph-details', body: `<div id="panel-settings" class="panel-stack" hidden>
+            <div id="lower-height-setting" class="panel-stack" hidden>${numberField({ id: 'lower-height', label: '아래 그래프 높이', min: 2, max: 40, step: 0.5 })}</div>
+            <div id="left-width-setting" class="panel-stack" hidden>${numberField({ id: 'left-width', label: '왼쪽 그래프 너비', min: 2, max: 40, step: 0.5 })}</div>
+          </div>
+          ${selectField({ id: 'diagram-x-direction', label: '가로축 방향', options: [['right', '오른쪽 →'], ['left', '왼쪽 ←']] })}
+          ${selectField({ id: 'diagram-y-direction', label: '세로축 방향', options: [['up', '위쪽 ↑'], ['down', '아래쪽 ↓']] })}
+          ${switchField({ id: 'axis-gap-toggle', label: '축에서 선 띄우기', controls: 'axis-gap-settings' })}
+          <div id="axis-gap-settings" hidden>
+            ${rangeField({ id: 'axis-gap-slider', label: '간격', min: 0.25, max: 2, step: 0.05, value: 0.75, outputId: 'axis-gap-value', output: '0.75', ariaLabel: '축과 선 사이 간격' })}
+          </div>` })}
+        </section>`;
+
+// Always at the foot of the panel, so a row stays under the pointer whatever is chosen.
+const objectPanel = () => `
+      <section id="object-panel" class="object-section" aria-labelledby="object-title" hidden>
+        <div class="object-heading"><h3 id="object-title" class="section-title">그린 것 <span id="object-count" class="count">0</span></h3>${iconButton({ id: 'add-group', icon: icon('folder'), label: '빈 묶음 추가' })}<div id="object-root-drop" class="root-drop-zone" hidden>묶음 밖으로 빼기</div></div>
+        <div id="object-list" class="object-list" role="tree" aria-multiselectable="true" aria-labelledby="object-title"></div>
+      </section>`;
+
+/** The right side: the settings of what is being worked on, and under them the list of what is drawn. */
+const sidePanel = () => `
+    <aside id="side-panel" class="side-panel" aria-labelledby="inspector-title">
+      <div id="panel-now" class="panel-now">
+      <h2 id="inspector-title" class="panel-title">그래프</h2>
+      <p id="tool-guide" class="tool-guide"></p>${graphInspector()}${toolOptions()}
+      <div id="selection-bar" class="panel-group" hidden>${multiInspector()}${selectionInspector()}</div>
+      </div>${objectPanel()}
+    </aside>`;
+
+const viewBar = () => `
+      <div class="view-bar">
+        ${hintBar({ id: 'canvas-hint' })}${keyRow({ className: 'view-keys', items: [['Ctrl+휠', '확대·축소'], ['휠 클릭+끌기', '확대한 화면 옮기기']] })}
+        <div id="zoom-controls" class="zoom-controls" role="group" aria-label="확대·축소">
+          ${iconButton({ id: 'zoom-out', icon: icon('minus'), label: '축소', title: `축소 (${commandKey('zoomOut')})` })}${button({ id: 'zoom-reset', label: '100%', variant: 'ghost', labelId: 'zoom-level', title: `화면에 맞추기 (${commandKey('zoomFit')})`, disabled: true, className: 'zoom-reset' })}${iconButton({ id: 'zoom-in', icon: icon('plus'), label: '확대', title: `확대 (${commandKey('zoomIn')})` })}
+        </div>
+      </div>`;
+
+const dialogs = () => `
   <dialog id="json-dialog" class="dialog json-dialog" aria-labelledby="json-title">
     <div class="dialog-heading"><h2 id="json-title">JSON으로 내보내기</h2>${iconButton({ id: 'close-json', icon: icon('close'), label: 'JSON 닫기' })}</div>
+    <div class="json-gist"><span id="json-picture" class="drawing-picture"></span><div><strong id="json-name" class="json-name"></strong><p id="json-summary" class="empty-state"></p></div></div>
     <textarea id="json-output" class="code-output" aria-label="JSON 출력" readonly spellcheck="false"></textarea>
-    <div class="dialog-footer"><span class="footer-spacer"></span>${button({ id: 'copy-json', label: '복사', variant: 'primary' })}</div>
+    <div class="dialog-footer"><span class="footer-spacer"></span>${button({ id: 'save-json', label: '파일로 저장' })}${button({ id: 'copy-json', label: '복사', variant: 'primary' })}</div>
   </dialog>
   <dialog id="ai-dialog" class="dialog json-dialog" aria-labelledby="ai-title">
     <div class="dialog-heading"><h2 id="ai-title">AI로 그리기</h2>${iconButton({ id: 'close-ai', icon: icon('close'), label: 'AI로 그리기 닫기' })}</div>
-    <textarea id="ai-answer" class="code-output" aria-label="AI의 답" placeholder="설명문을 AI에게 보내고, 코드를 입력하세요" spellcheck="false"></textarea>
-    ${hint('', { id: 'ai-problem', live: true })}
-    <div class="dialog-footer">${button({ id: 'copy-ai-guide', label: '설명문 복사' })}<span class="footer-spacer"></span>${button({ id: 'draw-ai-answer', label: '그리기', variant: 'primary' })}</div>
+    ${steps([
+      { text: '설명문을 AI에게 보냅니다', action: button({ id: 'copy-ai-guide', label: '설명문 복사', variant: 'primary' }) },
+      { text: 'AI가 준 코드를 붙여 넣습니다', body: `<textarea id="ai-answer" class="code-output" aria-label="AI가 준 코드" spellcheck="false"></textarea>${hint('', { id: 'ai-problem', live: true })}` },
+    ])}
+    <div class="dialog-footer"><span class="footer-spacer"></span>${button({ id: 'draw-ai-answer', label: '그리기', disabled: true })}</div>
   </dialog>`;
 
 /** Tools along the top, the sheet of paper in the middle, settings on the right. */
@@ -269,6 +274,6 @@ export function appShell() {
       <div class="canvas-area"><div class="canvas-scroll"><div class="canvas-card"><div class="diagram-grid" id="graph"></div></div></div></div>${viewBar()}
     </section>${sidePanel()}
   </main>${dialogs()}
-  ${menu({ id: 'context-menu', label: '도형 메뉴' })}
+  ${menu({ id: 'context-menu', label: '도형 메뉴' })}${tooltip({ id: 'tooltip' })}
   <div id="toast" class="toast" role="status" popover="manual"><span class="toast-text"></span>${button({ id: 'toast-action', label: '되돌리기', variant: 'ghost', size: 'sm', hidden: true })}</div>`;
 }

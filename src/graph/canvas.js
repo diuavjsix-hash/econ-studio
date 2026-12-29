@@ -69,7 +69,8 @@ export function mountGraph(container, store, { page = false } = {}) {
   let hover = null;
   let hintSignature = '';
   // Names: the one being typed (its field stands over it), a new shape or note waiting for the button to come up, and where each stands.
-  let namingId = null, pendingName = null;
+  let namingId = null, pendingName = null, markObstacles = () => ({});
+  const markSide = {};
   let sheetScale = 1; // Window pixels per page unit.
   const nameSpots = new Map();
   const viewOf = state => page ? pageViewport(state) : createViewport(container.clientWidth, container.clientHeight, state.quadrantMode, state);
@@ -188,7 +189,9 @@ export function mountGraph(container, store, { page = false } = {}) {
     if (!candidate&&visible&&!drag) candidate={kind:'free',point:point??worldPoint(pointer)};
     for (const line of svg.querySelectorAll('.line-draft')) line.classList.toggle('is-snapped',Boolean(candidate&&candidate.kind!=='free'));
     svg.querySelector('.sketch-draft')?.classList.toggle('is-snapped',Boolean(candidate&&candidate.kind!=='free'&&currentState.sketchSelected));
-    renderSnapFeedback(layer,candidate,{state:currentState,viewport,clipId,coordinates});
+    // Coordinates are for reading a grid; without one the words name the match alone.
+    renderSnapFeedback(layer,candidate,{state:currentState,viewport,clipId,coordinates:coordinates&&currentState.showGrid,obstacles:markObstacles,memory:markSide});
+    if (!candidate||candidate.kind==='free') markSide.side=undefined;
     emitHint();
   }
 
@@ -250,7 +253,6 @@ export function mountGraph(container, store, { page = false } = {}) {
     // What the hand uses (handles, the reach of a line) keeps its size on screen when the paper grows.
     const hand = 1 / viewport.paperZoom;
     svg.style.setProperty('--hand', hand);
-    svg.classList.toggle('has-grid', currentState.showGrid);
     svg.classList.toggle('is-picking', isOperationMode(currentState));
     svg.replaceChildren();
 
@@ -438,6 +440,9 @@ export function mountGraph(container, store, { page = false } = {}) {
       });
     }
     settleNames(names, obstacles);
+    // The words of a match keep off all of that, the handles and the line being drawn.
+    markObstacles = () => ({ ...obstacles, boxes: [...obstacles.boxes, ...[...svg.querySelectorAll('.handle, [data-minimum-for] text')].map(boxOf)],
+      segments: [...obstacles.segments, ...[...svg.querySelectorAll('.line-draft')].map(line => [1, 2].map(end => ({ x: Number(line.getAttribute(`x${end}`)), y: Number(line.getAttribute(`y${end}`)) })))] });
     for (const write of coordinates) write();
     svg.append(element('g', { class: 'operation-preview', 'pointer-events': 'none', 'aria-hidden': 'true' }));
     const fillLabels = element('g', { class: 'fill-label-layer', 'pointer-events': 'none', 'clip-path': `url(#${clipId})` });

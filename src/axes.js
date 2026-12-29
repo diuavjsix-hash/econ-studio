@@ -1,5 +1,13 @@
 import { RangeControl, NumberControl } from './ui/controls.js';
-import { faceToFace, sheetPanels } from './graph/viewport.js';
+import { PANEL_SHEETS, faceToFace, sheetPanels } from './graph/viewport.js';
+
+/** What the first graph of a sheet is called beside the others, or '' when it is the only one. */
+export function firstGraphName({ quadrantMode, flipX }) {
+  if (quadrantMode === 'edgeworth') return 'A';
+  if (faceToFace(quadrantMode)) return flipX ? '왼쪽' : '오른쪽';
+  const rows = PANEL_SHEETS[quadrantMode];
+  return rows ? [rows[0].length > 1 && '왼쪽', rows.length > 1 && '위'].filter(Boolean).join(' ') : '';
+}
 
 export function mountAxes(root, store) {
   const horizontal = root.querySelector('#horizontal-axis-name');
@@ -42,7 +50,11 @@ export function mountAxes(root, store) {
         if (input.value !== panelAxisNames[key][axis]) input.value = panelAxisNames[key][axis];
       }
     }
-    root.querySelector('#edgeworth-settings').hidden=quadrantMode!=='edgeworth';
+    const first = firstGraphName(state);
+    root.querySelector('#axis-names').classList.toggle('is-single', !first);
+    root.querySelector('#main-axes-label').textContent = first;
+    root.querySelector('#face-axes-label').textContent = state.flipX ? '오른쪽' : '왼쪽';
+    for (const id of ['edgeworth-settings', 'box-axes']) root.querySelector(`#${id}`).hidden = quadrantMode !== 'edgeworth';
     root.querySelector('#face-settings').hidden=!faceToFace(quadrantMode);
     if (faceName.value !== faceAxisName) faceName.value = faceAxisName;
     for (const key of ['width','height']) {

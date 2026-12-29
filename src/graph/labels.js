@@ -144,6 +144,13 @@ export function pointSpots(point, size) {
   return step => [...AROUND.map(([x, y]) => beside(point, x && y ? { x: x * 0.75, y: y * 0.75 } : { x, y }, size, (x && y ? 12 : 14) + step)),
     ...BETWEEN.map((d, index) => { const reach = 12 + step + (Math.abs(d.x) * size.width + Math.abs(d.y) * size.height) / 2; return { x: point.x + d.x * reach, y: point.y + d.y * reach, cost: 1 + index * 0.1 }; })];
 }
+/** Beside a mark at `point`, `gap` away from it; `side` is where the words stood last (sideOf), kept while it is clear. */
+export const markSpots = (point, size, gap, side) => step => AROUND.map(([x, y], index) => ({ ...beside(point, x && y ? { x: x * 0.75, y: y * 0.75 } : { x, y }, size, gap + step), cost: index === side ? 0 : 1 + index * 0.3 }));
+/** Which of those places a box around `spot` is, as an index for markSpots. */
+export function sideOf(point, spot) {
+  const sign = value => Math.abs(value) < 1 ? 0 : Math.sign(value), dx = sign(spot.x - point.x), dy = sign(spot.y - point.y);
+  return AROUND.findIndex(([x, y]) => x === dx && y === dy);
+}
 export const pointLabelSpot = (point, size, page, obstacles) => placeNames([{ size, spots: pointSpots(point, size), at: point }], page, obstacles)[0];
 
 /**

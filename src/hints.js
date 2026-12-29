@@ -80,9 +80,9 @@ function sketchHint(step) {
  * emitHint): { text, keys: [[key, label]], tone: 'info' | 'warn' }. Pure, so it is tested in Node.
  */
 export function canvasHint(state, step = null) {
-  if (step?.pan) return hint('끌어서 화면을 옮깁니다');
-  // The wheel turned with nothing to scroll: name the key that zooms, beside what the tool says.
-  if (step?.wheel) return { ...(toolModeOf(state) === 'hand' ? hint('') : canvasHint(state, { ...step, wheel: false })), keys: [['Ctrl+휠', '확대·축소']] };
+  if (step?.pan) return hint(state.paperZoom > 1 ? '끌어서 화면을 옮깁니다' : '화면을 확대하면 끌어서 옮길 수 있습니다');
+  // The wheel turned with nothing to scroll: name the key that zooms, beside what the tool says. At rest it stands there anyway.
+  if (step?.wheel && toolModeOf(state) !== 'hand') return { ...canvasHint(state, { ...step, wheel: false }), keys: [['Ctrl+휠', '확대·축소']] };
   if (step?.drag) return step.drag.action === 'move' ? hint('옮기는 중', [['Shift', '수평·수직으로만'], NO_SNAP]) : hint('조절하는 중', [NO_SNAP]);
   const mode = toolModeOf(state), creation = step?.creation ?? null;
   switch (mode) {
@@ -108,11 +108,11 @@ export function mergeHintSteps(steps) {
 }
 
 /**
- * Whether the bar stays out of sight: selecting and moving need no words. It shows while a tool
- * draws, while something is dragged, and over a handle, whose effect its shape alone cannot say.
+ * Whether the bar gives way to the keys of the view (ui/shell.js): selecting and moving need no words.
+ * It shows while a tool draws, while something is dragged, and over a handle, whose effect its shape alone cannot say.
  */
 export function isQuiet(state, step = null) {
-  return toolModeOf(state) === 'hand' && !step?.drag && !step?.pan && !step?.wheel && !step?.hover?.hint;
+  return toolModeOf(state) === 'hand' && !step?.drag && !step?.pan && !step?.hover?.hint;
 }
 
 /** Renders canvasHint() into #canvas-hint for the store state and the latest step of each graph. */

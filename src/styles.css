@@ -30,18 +30,17 @@
 .zoom-controls { display: flex; flex-shrink: 0; margin-left: auto; }
 .zoom-controls .icon-btn, .zoom-controls .btn { height: var(--control-sm); }
 .zoom-controls .icon-btn { width: var(--control-sm); }
-.zoom-controls .icon-btn:hover, .zoom-controls .btn:enabled:hover { background: var(--bg-pressed); }
 .zoom-reset { width: 56px; padding: 0; color: var(--text-secondary); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
-.zoom-reset:disabled { background: transparent; border-color: transparent; color: var(--text-secondary); }
-#canvas-hint { flex: 1; pointer-events: none; }
-#canvas-hint.is-quiet { visibility: hidden; }
+.zoom-reset:disabled { color: var(--text-secondary); }
+#canvas-hint, .view-keys { flex: 1; pointer-events: none; }
+/* At rest the bar says how to look closer; what a tool or a drag needs takes its place. */
+#canvas-hint.is-quiet, #canvas-hint:not(.is-quiet) + .view-keys { display: none; }
 /* While a tool draws, its sentence stands in the side panel and only the keys stay here. */
 #canvas-hint.is-working .hint-bar-text { display: none; }
 
 .file-menu { position: fixed; top: calc(var(--bar-height) - var(--space-1)); left: var(--space-4); width: 300px; }
 .drawing-list { display: flex; flex-direction: column; max-height: min(320px, 50dvh); overflow-y: auto; scrollbar-width: thin; }
 .drawing-row { display: flex; align-items: center; border-radius: var(--radius-sm); }
-.drawing-row:hover { background: var(--bg-hover); }
 .drawing-row .menu-item { flex: 1; min-width: 0; gap: var(--space-3); height: auto; padding-top: var(--space-1); padding-bottom: var(--space-1); }
 /* A drawing at the size of a stamp: strokes keep their width on screen, or they would vanish. */
 .drawing-picture { flex: none; width: 56px; aspect-ratio: 11 / 8; border: var(--stroke-hairline) solid var(--border); border-radius: var(--radius-xs); background: var(--bg-surface); overflow: hidden; }
@@ -52,14 +51,12 @@
 .drawing-picture .picture-fill { fill: var(--line-color); stroke: none; }
 .drawing-picture circle { fill: var(--line-color); }
 .picture-easel { position: fixed; top: 0; left: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
-.drawing-row .menu-item:hover { background: transparent; }
+/* The row wears the veil for the drawing it opens. */
+.drawing-row .menu-item { --layer: 0% !important; }
 .drawing-row .menu-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .drawing-row.is-current .menu-label { font-weight: var(--weight-semibold); }
 .drawing-remove { width: var(--control-sm); height: var(--control-sm); opacity: 0; }
 .drawing-row:hover .drawing-remove, .drawing-remove:focus-visible { opacity: 1; }
-
-/* Loose coordinates beside the pointer are for reading a grid. */
-.graph-svg:not(.has-grid) .snap-feedback[data-snap-kind=free] .snap-feedback-label { display: none; }
 
 /* Letters on the page while they are typed, in the letters they will have. */
 /* As small as its letters: graph/canvas.js keeps this very box (NAME_FIELD) off the strokes. */
@@ -76,7 +73,8 @@
 .inline-text:focus-visible { box-shadow: none; }
 
 /* Settings -------------------------------------------------------------------- */
-.side-panel { --control: var(--control-panel); display: flex; flex-direction: column; gap: var(--space-5); min-height: 0; padding: var(--space-5); border-left: var(--stroke-hairline) solid var(--border); background: var(--bg-surface); overflow-y: auto; scrollbar-width: thin; }
+.side-panel { --control: var(--control-panel); --panel-pad: var(--space-5); display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: var(--stroke-hairline) solid var(--border); background: var(--bg-surface); overflow: hidden; }
+.panel-now { flex: 1 1 0; display: flex; flex-direction: column; gap: var(--space-5); min-height: 0; padding: var(--panel-pad); overflow-y: auto; scrollbar-width: thin; }
 .tool-guide { margin: calc(-1 * var(--space-2)) 0 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: var(--leading); word-break: keep-all; }
 .tool-guide:empty { display: none; }
 .tool-guide.is-warning { color: var(--danger); }
@@ -93,24 +91,20 @@
 .library { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .library-item {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); height: 72px; padding: 0;
-  border: 0; border-radius: var(--radius-sm); background: var(--bg-control); color: var(--text); font-size: var(--text-xs); white-space: nowrap;
-  transition: background var(--duration-fast) var(--ease);
+  border: 0; border-radius: var(--radius-sm); background-color: var(--bg-control); color: var(--text); font-size: var(--text-xs); white-space: nowrap;
 }
-.library-item:hover { background: var(--bg-pressed); }
 .library-item .curve-glyph { width: 42px; height: 28px; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .library-item.is-opposite .curve-glyph { transform: rotate(180deg); }
 
-/* Shape list. */
-.object-section { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); border-top: var(--stroke-hairline) solid var(--border-subtle); }
-.object-heading { display: flex; align-items: center; justify-content: space-between; margin-right: calc(-1 * var(--space-2)); }
-.object-section > .btn { margin-top: var(--space-2); }
+/* Shape list. Its height follows from what is drawn, never from what is selected. */
+.object-section { flex: none; display: flex; flex-direction: column; gap: var(--space-1); max-height: 40%; padding: var(--space-2) var(--panel-pad) var(--space-3); border-top: var(--stroke-hairline) solid var(--border); background: var(--bg-subtle); }
+.object-heading { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; margin-right: calc(-1 * var(--space-2)); }
 
 .object-list { display: flex; flex-direction: column; gap: 1px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .object-list:empty { display: none; }
 .object-row { display: flex; align-items: center; min-width: 0; height: 34px; border-radius: var(--radius-sm); }
-.object-row:hover { background: var(--bg-hover); }
-.object-row.is-selected { background: var(--accent-wash); }
-.object-row.drop-target, .root-drop-zone.drop-target { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent); }
+.object-row.is-selected { background-color: var(--accent-wash); }
+.object-row.drop-target, .root-drop-zone.drop-target { background-color: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent); }
 .tree-fold { display: grid; place-items: center; width: 20px; height: 34px; flex-shrink: 0; padding: 0; border: 0; background: transparent; color: var(--text-tertiary); }
 .tree-fold .icon { width: 12px; height: 12px; transform: rotate(90deg); transition: transform var(--duration) var(--ease); }
 .tree-fold.is-collapsed .icon { transform: none; }
@@ -119,6 +113,8 @@
 .object-list:not(:has(.tree-fold:not(.empty-fold))) .tree-fold { display: none; }
 .object-list:not(:has(.tree-fold:not(.empty-fold))) .object-item { padding-left: var(--space-2); }
 .object-item { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; height: 34px; padding: 0 var(--space-1) 0 0; border: 0; background: transparent; color: var(--text); font-size: var(--text-sm); text-align: left; }
+/* Inside the row, where the scrolling list cannot cut it. */
+.object-item:focus-visible { border-radius: var(--radius-sm); box-shadow: inset 0 0 0 2px var(--accent); }
 .object-row.is-selected .object-item { color: var(--text); font-weight: var(--weight-medium); }
 .object-symbol { display: grid; place-items: center; width: 16px; height: 16px; flex-shrink: 0; color: var(--object-color); }
 .object-symbol .glyph { width: 16px; height: 16px; }
@@ -128,27 +124,32 @@
 .object-row:hover .tree-grip { opacity: 1; }
 .object-children { margin-left: 10px; padding-left: 6px; border-left: var(--stroke-hairline) solid var(--border-subtle); }
 .is-tree-dragging { opacity: .4; }
-.root-drop-zone { margin-top: var(--space-1); padding: var(--space-2); border: var(--stroke-hairline) dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-tertiary); font-size: var(--text-xs); text-align: center; }
+/* Over the heading while a row is dragged, so the rows stay where they are. */
+.root-drop-zone { position: absolute; inset: 0 var(--space-2) 0 0; display: grid; place-items: center; background: var(--bg-surface); border: var(--stroke-hairline) dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-tertiary); font-size: var(--text-xs); text-align: center; }
 
-/* Dialog content. */
-/* It hangs from its button and leaves the sheet in view, because every setting shows there at once. */
-.graph-settings-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - var(--bar-height) - var(--space-5)); margin: calc(var(--bar-height) + var(--space-1)) var(--space-4) auto auto; scrollbar-width: thin; }
-.graph-settings-dialog::backdrop { background: var(--backdrop-clear); }
-.quadrant-choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-radius: var(--radius-md); background: var(--bg-control); }
-.quadrant-choices .choice { gap: var(--space-1); padding: var(--space-2) 0; border-color: transparent; background: transparent; font-size: var(--text-xs); }
-.quadrant-choices .choice:hover { background: var(--bg-pressed); }
-.quadrant-choices .choice[aria-pressed=true] { border-color: var(--border-strong); background: var(--bg-surface); }
-.quadrant-choices svg { width: 36px; height: 36px; }
+/* Kinds of graph: one graph down the left, several on one sheet down the right. */
+#graph-kinds { margin-top: calc(-1 * var(--space-3)); border-top: 0; }
+#graph-kinds .disclosure-body { padding-bottom: 0; }
+.quadrant-choices { display: grid; grid-template: repeat(5, var(--control-lg)) / repeat(2, minmax(0, 1fr)); grid-auto-flow: column; border-radius: var(--radius-sm); background: var(--bg-control); }
+.quadrant-choices .choice { flex-direction: row; gap: var(--space-2); padding: 0 var(--space-2); }
+.is-called .quadrant-choices { animation: called var(--duration-long) var(--ease); }
+@keyframes called { from { box-shadow: 0 0 0 3px var(--accent); } }
+.quadrant-choices svg { flex: none; width: 28px; height: 28px; }
 .quadrant-choices path { fill: none; stroke: currentColor; stroke-width: 1.4; }
 .quadrant-fill { fill: var(--bg-pressed); }
+
+/* Dialog content. */
+.json-gist { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
+.json-gist .drawing-picture { width: 128px; border-radius: var(--radius-sm); }
+.json-name { font-size: var(--text-lg); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .code-output {
-  display: block; width: 100%; height: min(50dvh, 420px); padding: var(--space-3); resize: vertical;
-  border: var(--stroke-hairline) solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle);
+  display: block; width: 100%; height: min(34dvh, 240px); padding: var(--space-3); resize: vertical;
+  border: var(--stroke-hairline) solid var(--border); border-radius: var(--radius-sm); background: var(--bg-subtle);
   color: var(--text-secondary); font: var(--text-sm) / 1.65 var(--font-mono); tab-size: 2;
 }
+.code-output:not([readonly]) { border-color: var(--outline); background: var(--bg-surface); color: var(--text); }
 .code-output:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
 .json-dialog .dialog-footer { margin-top: var(--space-4); }
-.axis-gap-settings { padding-left: var(--space-1); }
 
 /* Canvas ---------------------------------------------------------------------- */
 .graph-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; user-select: none; }
@@ -174,7 +175,7 @@
 .text-selection { fill: none; stroke: var(--accent); stroke-width: 1.5; pointer-events: none; opacity: 0; }
 .text-selection.is-selected { opacity: 1; }
 .text-hit { fill: transparent; cursor: move; }
-.text-hit:hover { stroke: var(--border-strong); stroke-width: 1; }
+.text-hit:hover { stroke: var(--outline); stroke-width: 1; }
 .text-hit:focus-visible { box-shadow: none; stroke: var(--accent); stroke-width: 1.5; }
 .graph-svg.is-writing, .graph-svg.is-writing * { cursor: text; }
 /* A press on an axis name edits it there; the box around the letters answers too. */
@@ -245,7 +246,10 @@
 }
 @media (max-width: 1100px) {
   .app-layout { grid-template-columns: minmax(0, 1fr) 252px; }
-  .side-panel { padding: var(--space-4); }
+  .side-panel { --panel-pad: var(--space-4); }
+  .quadrant-choices { grid-template-columns: max-content minmax(0, 1fr); }
+  .quadrant-choices .choice { gap: var(--space-1); padding: 0 var(--space-1); }
+  .quadrant-choices svg { width: 24px; height: 24px; }
   .workspace { --desk: var(--space-4); }
   .top-bar { gap: var(--space-2); padding: 0 var(--space-2); }
 }
@@ -256,8 +260,10 @@
 }
 @media (max-width: 760px) {
   .app-layout { grid-template: auto minmax(0, 1fr) minmax(0, 40dvh) / minmax(0, 1fr); }
-  .side-panel { border-top: var(--stroke-hairline) solid var(--border); border-left: 0; }
+  .side-panel { display: block; border-top: var(--stroke-hairline) solid var(--border); border-left: 0; overflow-y: auto; }
+  .panel-now { overflow: visible; }
+  .object-section { max-height: none; }
   .workspace { --desk: var(--space-2); }
-  #canvas-hint, .toolbar-divider { display: none; }
+  #canvas-hint, .view-bar .view-keys, .toolbar-divider { display: none; }
   .dialog-footer { flex-wrap: wrap; }
 }
