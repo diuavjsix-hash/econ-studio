@@ -40,7 +40,7 @@ const documentBar = () => `
       </div>${toolbar()}
       <div class="top-bar-output">
         ${button({ id: 'graph-settings-action', label: '1사분면', labelId: 'format-name', icon: icon('axes'), variant: 'ghost', title: '그래프 종류', controls: 'graph-kinds' })}
-        ${button({ id: 'draw-with-ai', label: 'AI로 그리기', size: 'lg', popup: 'dialog' })}
+        ${button({ id: 'draw-with-ai', label: 'JSON으로 입력하기', size: 'lg', popup: 'dialog' })}
         ${button({ id: 'export-json', label: 'JSON으로 내보내기', variant: 'primary', size: 'lg', popup: 'dialog' })}
       </div>
       <div id="file-menu" class="menu file-menu" popover="auto" aria-label="그림 메뉴">
@@ -258,7 +258,7 @@ const dialogs = () => `
     <div class="dialog-footer"><span class="footer-spacer"></span>${button({ id: 'save-json', label: '파일로 저장' })}${button({ id: 'copy-json', label: '복사', variant: 'primary' })}</div>
   </dialog>
   <dialog id="ai-dialog" class="dialog json-dialog" aria-labelledby="ai-title">
-    <div class="dialog-heading"><h2 id="ai-title">AI로 그리기</h2>${iconButton({ id: 'close-ai', icon: icon('close'), label: 'AI로 그리기 닫기' })}</div>
+    <div class="dialog-heading"><h2 id="ai-title">JSON으로 입력하기</h2>${iconButton({ id: 'close-ai', icon: icon('close'), label: 'JSON으로 입력하기 닫기' })}</div>
     ${steps([
       { text: '설명문을 AI에게 보냅니다', action: button({ id: 'copy-ai-guide', label: '설명문 복사', variant: 'primary' }) },
       { text: 'AI가 준 코드를 붙여 넣습니다', body: `<textarea id="ai-answer" class="code-output" aria-label="AI가 준 코드" spellcheck="false"></textarea>${hint('', { id: 'ai-problem', live: true })}` },
