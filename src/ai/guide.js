@@ -66,7 +66,7 @@ Optional: "color": "black"|"blue"|"red"|"green"|"orange"|"purple"|"gray", "dashe
 
 [Rules]
 - Write the title and the words on the graph in the language I use in my request. Keep standard symbols such as D, S, MC and IS as they are.
-- Write subscripts and symbols in Unicode: Q₁, P*, D′, π
+- Write subscripts and symbols in Unicode: Q₁, P*, D′, π. A capital letter has no Unicode subscript, so write P_C
 - Do not use the same name twice within one graph.
 - Draw lines that meet well past their intersection, so that they clearly cross. For sf(k) and δk, which both start at the origin, choose numbers that make them meet again.
 - Arrows, tables and axis ticks cannot be drawn, so leave them out.

@@ -4,7 +4,7 @@ import { displayedSumSegments, SUM_TOLERANCE } from './sum.js';
 import { displayedSketchSegments, displayedSketchMinimum, sketchControls } from './sketch.js';
 import { isIndifference, indifferenceLineIntersections } from './indifference.js';
 import { SNAP_CAPTURE_PX, SNAP_RELEASE_PX, chooseSnapCandidate } from './snap-policy.js';
-import { axisSegments, coordinateOrigins } from './axes.js';
+import { axisSegments, coordinateOrigins, isAxisId } from './axes.js';
 import { buildCurveContactTargets } from './curve-contacts.js';
 import { independentSnapState, geometryKey } from './snap-context.js';
 import { curveFamilyOf } from '../models/curve-families.js';
@@ -508,22 +508,46 @@ export function pointSnapCandidates(point, points, unit, { axis = null, guide = 
   return result;
 }
 
-/** How far off a stroke, as a part of the length drawn so far, the pointer still follows it (about 15 degrees). */
-const FOLLOWING = 0.27;
+/** The strokes and axes a place lies on. */
+const strokesAt = (point, targets) => new Set(guidedSnapCandidates(point, targets, 1, null, 1e-6).filter(({ kind }) => kind === 'shape').flatMap(({ ids }) => ids));
+/** How near a crossing or an end takes the pointer from an axis it is not on; a little farther once it has it. */
+const SPOT_PX = 8, SPOT_HELD_PX = 10;
 /**
- * The candidates for the far end of a stroke that began at `from`. Nothing can end where it began, and the
- * strokes `from` lies on hold the end only while the pointer goes along them: a short side of a slope
- * triangle leaves its line at once, and a part of a budget line can still be drawn on it.
+ * A crossing or an end comes before the strokes, so that it can be hit along them. With the pointer on an
+ * axis, one that lies off that axis must be near itself: a curve that is to end on the axis ends there,
+ * not at the end of a line that stops above it.
  */
-export function endCandidates(candidates, point, from, targets) {
-  if (!from) return candidates;
-  const begun = new Set(guidedSnapCandidates(from, targets, 1, null, 1e-6).filter(({ kind }) => kind === 'shape').flatMap(({ ids }) => ids));
-  return candidates.filter(({ point: target, kind, ids }) => {
-    const length = distance(from, target);
-    return length > 1e-6 && !(kind === 'shape' && begun.has(ids[0]) && distance(point, target) > FOLLOWING * length);
+function withoutFarSpots(candidates, targets, previous) {
+  const axes = candidates.filter(({ kind, ids }) => kind === 'shape' && isAxisId(ids[0]));
+  if (!axes.length) return candidates;
+  return candidates.filter(spot => {
+    if (spot.kind === 'shape' || spot.kind === 'point') return true;
+    const held = spot.key === previous?.key;
+    if (spot.distance <= (held ? SPOT_HELD_PX : SPOT_PX)) return true;
+    const under = axes.filter(axis => axis.distance <= spot.distance / (held ? 3 : 2) && !spot.ids.includes(axis.ids[0]));
+    if (!under.length) return true;
+    const through = strokesAt(spot.point, targets);
+    return under.every(({ ids }) => through.has(ids[0]));
   });
 }
 
+/** How far off a stroke, as a part of the length drawn so far, the pointer still follows it (about 15 degrees). */
+const FOLLOWING = 0.27;
+/**
+ * The candidates that count where the pointer is; `previous` is what it holds. For the far end of a stroke
+ * that began at `from`, nothing can end where it began, and the strokes `from` lies on hold the end only
+ * while the pointer goes along them: a short side of a slope triangle leaves its line at once, and a part
+ * of a budget line can still be drawn on it.
+ */
+export function endCandidates(candidates, point, from, targets, previous = null) {
+  if (!from) return withoutFarSpots(candidates, targets, previous);
+  const begun = strokesAt(from, targets);
+  return withoutFarSpots(candidates.filter(({ point: target, kind, ids }) => {
+    const length = distance(from, target);
+    return length > 1e-6 && !(kind === 'shape' && begun.has(ids[0]) && distance(point, target) > FOLLOWING * length);
+  }), targets, previous);
+}
+
 export function snapPoint(point, targets, unit, { previous=null, axis=null, points=[], bounds=null, from=null }={}) {
-  return chooseSnapCandidate(endCandidates([...guidedSnapCandidates(point,targets,unit,axis), ...pointSnapCandidates(point,points,unit,{axis,bounds})],point,from,targets),previous);
+  return chooseSnapCandidate(endCandidates([...guidedSnapCandidates(point,targets,unit,axis), ...pointSnapCandidates(point,points,unit,{axis,bounds})],point,from,targets,previous),previous);
 }

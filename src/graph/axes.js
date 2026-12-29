@@ -1,5 +1,8 @@
 import { sheetPanels } from './viewport.js';
 
+/** Whether a target id names an axis of any graph on the sheet. */
+export const isAxisId = id => id.startsWith('axis-');
+
 /** Finite mathematical axes shared by snapping, feedback and enclosed-region painting. */
 export function coordinateOrigins(state, bounds) {
   const panels = sheetPanels(state);

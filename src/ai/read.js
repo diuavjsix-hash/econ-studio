@@ -44,12 +44,19 @@ export function readJson(text) {
 /** Small letters and digits that Unicode has below and above the line. */
 const BELOW = Object.fromEntries([...'0123456789aehijklmnoprstuvx'].map((c, i) => [c, [...'₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ'][i]]));
 const ABOVE = Object.fromEntries([...'0123456789ABDEGHIJKLMNOPRTUVWabcdefghijklmnoprstuvwxyzCFSXYZ'].map((c, i) => [c, [...'⁰¹²³⁴⁵⁶⁷⁸⁹ᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᶜᶠˢˣʸᶻ'][i]]));
-const small = (letters, ...tables) => { for (const table of tables) if ([...letters].every(c => Object.hasOwn(table, c))) return [...letters].map(c => table[c]).join(''); return null; };
-/** A name as the sheet shows it: Q_1 and Q_{1} become Q₁, x_A and x^A become xᴬ, P_S becomes Pˢ, Q^* becomes Q*, and $ signs around a formula go. What has no small form is written on. */
+const small = (letters, table) => [...letters].every(c => Object.hasOwn(table, c)) ? [...letters].map(c => table[c]).join('') : null;
+const HANGUL = /^\p{Script=Hangul}/u;
+/** $ signs around a formula, as in LaTeX. Those of money stay: R$, $/€, ($25,000, $35,000). */
+const FORMULA = /(?<![\p{Script=Latin}\p{Script=Greek}\p{N}$])\$(?![\s)\]/.,])([^$]*[^\s({\[/,=+−–-])\$(?![\p{Script=Latin}\p{Script=Greek}\p{N}$])/gu;
+/**
+ * A name as the sheet shows it: Q_1 and Q_{1} become Q₁, x^A becomes xᴬ, Q^* becomes Q*, and $ signs around a
+ * formula go. A subscript that has no small letters below the line stays as it is typed in the app, P_C: above
+ * the line it would read as a superscript, which many books use for something else (P_C¹). Korean is written on.
+ */
 export function plainName(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
-  return String(value).replace(/\$([^$]+)\$/g, '$1').replace(/\^\{?([*′'])\}?/g, '$1').replace(/'/g, '′')
-    .replace(/_(?:\{([^{}]+)\}|([\p{L}\d]+))/gu, (whole, group, run) => small(group ?? run, BELOW, ABOVE) ?? group ?? run)
+  return String(value).replace(FORMULA, '$1').replace(/\^\{?([*′'])\}?/g, '$1').replace(/'/g, '′')
+    .replace(/_(?:\{([^{}]+)\}|([\p{L}\d]+))/gu, (whole, group, run) => small(group ?? run, BELOW) ?? (HANGUL.test(group ?? run) ? '' : '_') + (group ?? run))
     .replace(/\^(?:\{([^{}]+)\}|(\d+|\p{L}))/gu, (whole, group, one) => small(group ?? one, ABOVE) ?? group ?? one)
     .replace(/\s+/g, ' ').trim().slice(0, 80);
 }

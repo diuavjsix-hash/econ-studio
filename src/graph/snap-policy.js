@@ -16,6 +16,12 @@ export function ontoPlot(point, { bounds, unit }) {
   return { x: along(point.x, bounds.xMin, bounds.xMax), y: along(point.y, bounds.yMin, bounds.yMax) };
 }
 
+/**
+ * How much nearer another target must be to count as the one meant: at most half as far away. What is
+ * pressed exactly always wins, and halfway between two targets a trembling hand changes nothing.
+ */
+const isClearlyNearer = (candidate, other) => candidate.distance <= other.distance / 2;
+
 /** Abstract capture/release template, shared by every candidate chooser. */
 export class SnapPolicy {
   constructor() { if (new.target === SnapPolicy) throw new TypeError('SnapPolicy is abstract'); }
@@ -34,10 +40,12 @@ export class SnapPolicy {
 export class PrioritySnapPolicy extends SnapPolicy {
   compare(a, b) { return (a.priority ?? 0) - (b.priority ?? 0) || a.distance - b.distance; }
   retained(candidates, previous) { return previous && candidates.filter(candidate => candidate.key === previous.key).sort((a, b) => a.distance - b.distance)[0]; }
-  // A placed point inside capture always takes over: **점 맞춤** comes first.
+  // A placed point inside capture always takes over: **점 맞춤** comes first. Otherwise a held
+  // crossing or end gives way to another that is clearly nearer: what was passed on the way does not hold on.
   promote(retained, preferred) {
     return preferred && (retained.kind === 'shape' && preferred.priority < retained.priority
-      || preferred.kind === 'point' && retained.kind !== 'point');
+      || preferred.kind === 'point' && retained.kind !== 'point'
+      || retained.kind !== 'shape' && preferred.key !== retained.key && (preferred.priority ?? 0) === (retained.priority ?? 0) && isClearlyNearer(preferred, retained));
   }
 }
 
